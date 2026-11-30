@@ -1,0 +1,4 @@
+# PPO (Schulman et al., 2017)
+module:
+  _target_: wiskers.systems.ppo.PPO
+  learning_rate: 3e-4
