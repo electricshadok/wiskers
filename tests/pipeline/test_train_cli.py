@@ -36,7 +36,7 @@ defaults:
 
 data_module:
   batch_size: 64
-  replay_buffer:
+  buffer:
     capacity_episodes: 200
 """
     with tempfile.NamedTemporaryFile("w", suffix=".yaml") as f:
@@ -44,7 +44,7 @@ data_module:
         f.flush()
         cfg = load_config(f.name)
         assert cfg.data_module.batch_size == 64
-        assert cfg.data_module.replay_buffer.capacity_episodes == 200
+        assert cfg.data_module.buffer.capacity_episodes == 200
         # Untouched default fields are preserved
         assert cfg.data_module.sampler.num_steps == 50
 

@@ -2,7 +2,7 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from wiskers.data.buffer import ReplayBuffer
+from wiskers.data.buffer import ReplayBuffer, RolloutBuffer
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.episode import Episode
 from wiskers.data.sampler import UniformChunkSampler
@@ -44,7 +44,7 @@ def test_datamodule_train_dataloader():
     sampler = UniformChunkSampler(num_steps=NUM_STEPS)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))
     dm = TrajectoryDataModule(
-        replay_buffer=replay_buffer,
+        buffer=replay_buffer,
         sampler=sampler,
         collector=DummyCollector(),
         transform=transform,
@@ -165,7 +165,7 @@ def test_datamodule_with_collector(monkeypatch):
     sampler = UniformChunkSampler(num_steps=10)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))
     dm = TrajectoryDataModule(
-        replay_buffer=replay_buffer,
+        buffer=replay_buffer,
         sampler=sampler,
         collector=collector,
         transform=transform,
@@ -174,7 +174,7 @@ def test_datamodule_with_collector(monkeypatch):
     assert dm.controller == "dummy_policy"
     dm.setup()
     assert collector.collected
-    assert dm.replay_buffer.num_episodes == 1
+    assert dm.buffer.num_episodes == 1
 
 
 def test_datamodule_collector_validation():
@@ -191,7 +191,7 @@ def test_datamodule_collector_validation():
     # num_steps > max_steps
     with pytest.raises(ValueError, match="sampler.num_steps .* cannot be greater than collector.max_steps"):
         TrajectoryDataModule(
-            replay_buffer=replay_buffer,
+            buffer=replay_buffer,
             sampler=sampler,
             collector=DummyCollector(min_steps=5, max_steps=15),
             transform=transform,
@@ -200,8 +200,30 @@ def test_datamodule_collector_validation():
     # collector.min_steps < sampler.num_steps
     with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than sampler.num_steps"):
         TrajectoryDataModule(
-            replay_buffer=replay_buffer,
+            buffer=replay_buffer,
             sampler=sampler,
             collector=DummyCollector(min_steps=10, max_steps=50),
             transform=transform,
         )
+
+
+def test_datamodule_supports_rollout_buffer():
+    rollout_buffer = RolloutBuffer()
+    rollout_buffer.add(_make_episode(T=20))
+
+    class DummyCollector:
+        min_steps = 10
+        max_steps = 50
+        controller = None
+
+    dm = TrajectoryDataModule(
+        buffer=rollout_buffer,
+        sampler=UniformChunkSampler(num_steps=10),
+        collector=DummyCollector(),
+        transform=EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0)),
+        batch_size=2,
+    )
+    dm.setup()
+    batch = next(iter(dm.train_dataloader()))
+    assert batch["obs"]["render"].shape == (2, 11, 3, 8, 8)
+    assert batch["action"].shape == (2, 10, 4)

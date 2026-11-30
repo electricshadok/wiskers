@@ -1,5 +1,5 @@
 """
-Samplers for drawing trajectory chunks from a ReplayBuffer.
+Samplers for drawing trajectory chunks from a Buffer.
 
 Designed to be instantiated directly in Hydra configs via `_target_`:
 
@@ -13,7 +13,7 @@ import math
 import random
 from abc import ABC, abstractmethod
 
-from wiskers.data.buffer import ReplayBuffer
+from wiskers.data.buffer import Buffer
 from wiskers.data.episode import Episode
 
 
@@ -38,19 +38,19 @@ class TrajectorySampler(ABC):
         """Compute unnormalized sampling weights for each valid ``(buffer_idx, episode)``."""
         ...
 
-    def sample(self, buffer: ReplayBuffer, batch_size: int) -> list[Episode]:
+    def sample(self, buffer: Buffer, batch_size: int) -> list[Episode]:
         """
         Sample ``batch_size`` episode chunks from ``buffer``.
 
         Args:
-            buffer: The ReplayBuffer to sample from.
+            buffer: The Buffer to sample from.
             batch_size: Number of chunks to sample.
 
         Returns:
             List of Episode chunks of ``num_steps`` transitions (with ``num_steps + 1`` observations).
         """
         if buffer.is_empty:
-            raise RuntimeError("Cannot sample from an empty ReplayBuffer.")
+            raise RuntimeError("Cannot sample from an empty Buffer.")
 
         all_episodes = buffer.episodes
         valid = [(i, ep) for i, ep in enumerate(all_episodes) if len(ep) >= self.num_steps]
@@ -68,7 +68,7 @@ class TrajectorySampler(ABC):
             chunks.append(episode.slice(start, start + self.num_steps))
         return chunks
 
-    def __call__(self, buffer: ReplayBuffer, batch_size: int) -> list[Episode]:
+    def __call__(self, buffer: Buffer, batch_size: int) -> list[Episode]:
         return self.sample(buffer, batch_size)
 
 

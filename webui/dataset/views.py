@@ -9,6 +9,7 @@ from tensordict import TensorDict
 
 from webui.dataset.adapters.base import EnvUIAdapter
 from webui.dataset.adapters.registry import get_adapter
+from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.episode import Episode
 from wiskers.data.transforms import EpisodeToTensor
@@ -121,12 +122,15 @@ def _select_raw_episode(
     obs_key: str,
     dm_key: int,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, int]:
-    """Render replay-buffer summary metrics and return the selected raw episode tensors and step."""
-    replay_buffer = data_module.replay_buffer
-    episodes = replay_buffer.episodes
+    """Render buffer summary metrics and return the selected raw episode tensors and step."""
+    buffer = data_module.buffer
+    episodes = buffer.episodes
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Episodes", f"{len(episodes)} / {replay_buffer.capacity_episodes}")
-    m2.metric("Total Steps", f"{replay_buffer.num_steps:,}")
+    ep_count = (
+        f"{len(episodes)} / {buffer.capacity_episodes}" if isinstance(buffer, ReplayBuffer) else f"{len(episodes)}"
+    )
+    m1.metric("Episodes", ep_count)
+    m2.metric("Total Steps", f"{buffer.num_steps:,}")
     m3.metric("Avg Length", f"{sum(len(e) for e in episodes) / len(episodes):.1f}")
     render_obs = episodes[0].obs[obs_key]
     m4.metric("Obs Shape (H, W, C)", f"{tuple(render_obs.shape[1:])}")
@@ -167,7 +171,7 @@ def _select_batch_chunk(
 
     batch = st.session_state[cache_key]
     num_chunks = int(batch["obs"].batch_size[0])
-    episodes = data_module.replay_buffer.episodes
+    episodes = data_module.buffer.episodes
 
     m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("Batch Size", f"{num_chunks}")
@@ -201,11 +205,11 @@ def _select_batch_chunk(
 def dataset_explorer_view(data_module: TrajectoryDataModule) -> None:
     """
     Render the interactive Rollout Explorer for ``TrajectoryDataModule``,
-    supporting both raw ReplayBuffer episodes and sampled/transformed DataModule chunks.
+    supporting both raw Buffer episodes and sampled/transformed DataModule chunks.
     """
-    episodes = data_module.replay_buffer.episodes
+    episodes = data_module.buffer.episodes
     if not episodes:
-        st.warning("No episodes available in replay buffer.")
+        st.warning("No episodes available in buffer.")
         return
 
     dm_key = id(data_module)

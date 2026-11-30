@@ -56,16 +56,17 @@ def test_breakout_datamodule_init():
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=policy, transform=transform, num_episodes=0, min_steps=20)
     dm = TrajectoryDataModule(
-        replay_buffer=replay_buffer,
+        buffer=replay_buffer,
         sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=4,
     )
-    assert dm.replay_buffer.capacity_episodes == 100
+    assert isinstance(dm.buffer, ReplayBuffer)
+    assert dm.buffer.capacity_episodes == 100
     assert dm.num_steps == 20
     assert dm.collector.min_steps == 20
-    assert dm.replay_buffer.is_empty
+    assert dm.buffer.is_empty
     assert dm.controller is policy
 
 
@@ -78,7 +79,7 @@ def test_breakout_datamodule_validation():
     # sampler.num_steps > collector.max_steps raises ValueError
     with pytest.raises(ValueError, match="sampler.num_steps .* cannot be greater than collector.max_steps"):
         TrajectoryDataModule(
-            replay_buffer=replay_buffer,
+            buffer=replay_buffer,
             sampler=UniformChunkSampler(num_steps=50),
             collector=Collector(
                 env=env, controller=policy, transform=transform, num_episodes=1, min_steps=40, max_steps=40
@@ -89,7 +90,7 @@ def test_breakout_datamodule_validation():
     # collector.min_steps < sampler.num_steps raises ValueError (no silent mutations)
     with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than sampler.num_steps"):
         TrajectoryDataModule(
-            replay_buffer=replay_buffer,
+            buffer=replay_buffer,
             sampler=UniformChunkSampler(num_steps=50),
             collector=Collector(
                 env=env, controller=policy, transform=transform, num_episodes=1, min_steps=20, max_steps=100
@@ -100,7 +101,7 @@ def test_breakout_datamodule_validation():
     # default min_steps=0 when sampler.num_steps=50 also raises ValueError
     with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than sampler.num_steps"):
         TrajectoryDataModule(
-            replay_buffer=replay_buffer,
+            buffer=replay_buffer,
             sampler=UniformChunkSampler(num_steps=50),
             collector=Collector(env=env, controller=policy, transform=transform, num_episodes=1, max_steps=100),
             transform=transform,
@@ -117,17 +118,17 @@ def test_breakout_datamodule_setup_and_dataloader():
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=10, verbose=False
     )
     dm = TrajectoryDataModule(
-        replay_buffer=replay_buffer,
+        buffer=replay_buffer,
         sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=2,
     )
     dm.setup()
-    assert not dm.replay_buffer.is_empty
-    assert dm.replay_buffer.num_episodes == 1
-    assert dm.replay_buffer[0].obs["ram"].shape[1:] == (128,)
-    assert dm.replay_buffer[0].obs["ram"].dtype == torch.uint8
+    assert not dm.buffer.is_empty
+    assert dm.buffer.num_episodes == 1
+    assert dm.buffer[0].obs["ram"].shape[1:] == (128,)
+    assert dm.buffer[0].obs["ram"].dtype == torch.uint8
 
     loader = dm.train_dataloader()
     batch = next(iter(loader))
@@ -159,14 +160,14 @@ def test_breakout_datamodule_custom_policy():
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=6, verbose=False
     )
     dm = TrajectoryDataModule(
-        replay_buffer=replay_buffer,
+        buffer=replay_buffer,
         sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=2,
     )
     dm.setup()
-    assert dm.replay_buffer.num_episodes == 1
+    assert dm.buffer.num_episodes == 1
 
 
 def test_breakout_random_policy():
@@ -189,7 +190,7 @@ def test_breakout_datamodule_with_sampler():
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=10, verbose=False
     )
     dm = TrajectoryDataModule(
-        replay_buffer=replay_buffer,
+        buffer=replay_buffer,
         sampler=sampler,
         collector=collector,
         transform=transform,

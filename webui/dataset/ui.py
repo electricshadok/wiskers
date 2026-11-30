@@ -39,7 +39,7 @@ def load_data_module(config_path: str) -> TrajectoryDataModule:
 
     config = apply_ui_overrides(load_config(config_path))
     data_module = instantiate(config.data_module, _convert_="all")
-    data_module.replay_buffer = torch.load(cache_path, weights_only=False)
+    data_module.buffer = torch.load(cache_path, weights_only=False)
     try:
         data_module.setup("fit")
     finally:

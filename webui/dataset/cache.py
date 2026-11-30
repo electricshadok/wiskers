@@ -82,8 +82,8 @@ def prepare_config(config_path: str, force: bool = False) -> tuple[Path, Path]:
         data_module = instantiate(config.data_module, _convert_="all")
         try:
             data_module.setup("fit")
-            torch.save(data_module.replay_buffer, buffer_path)
-            print(f"[prepare_ui] Saved {len(data_module.replay_buffer)} episodes to {buffer_path}")
+            torch.save(data_module.buffer, buffer_path)
+            print(f"[prepare_ui] Saved {len(data_module.buffer)} episodes to {buffer_path}")
 
             if need_sweep:
                 _save_action_sweep(data_module.collector.env, config_path, sweep_path, seed)

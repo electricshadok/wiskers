@@ -47,7 +47,7 @@ def test_uniform_chunk_sampler():
 def test_sampler_empty_buffer_raises():
     sampler = UniformChunkSampler(num_steps=10)
     buffer = ReplayBuffer(capacity_episodes=10)
-    with pytest.raises(RuntimeError, match="empty ReplayBuffer"):
+    with pytest.raises(RuntimeError, match="empty Buffer"):
         sampler.sample(buffer, batch_size=1)
 
 
@@ -97,7 +97,7 @@ def test_datamodule_with_explicit_sampler():
         policy = None
 
     dm = TrajectoryDataModule(
-        replay_buffer=buffer,
+        buffer=buffer,
         sampler=sampler,
         collector=DummyCollector(),
         transform=EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0)),
