@@ -46,17 +46,17 @@ data_module:
         assert cfg.data_module.batch_size == 64
         assert cfg.data_module.buffer.capacity_episodes == 200
         # Untouched default fields are preserved
-        assert cfg.data_module.sampler.num_steps == 50
+        assert cfg.data_module.buffer.sampler.num_steps == 50
 
 
 def test_load_config_cli_overrides():
     cfg = load_config(
         "training/car_racing_world_models",
-        overrides=["dataset=breakout", "trainer.max_epochs=42", "data_module.sampler.num_steps=32"],
+        overrides=["dataset=breakout", "trainer.max_epochs=42", "data_module.buffer.sampler.num_steps=32"],
     )
     assert cfg.data_module.collector.env._target_ == "wiskers.envs.breakout.env.BreakoutEnv"
     assert cfg.trainer.max_epochs == 42
-    assert cfg.data_module.sampler.num_steps == 32
+    assert cfg.data_module.buffer.sampler.num_steps == 32
     assert cfg.data_module.collector.min_steps == 32
 
 

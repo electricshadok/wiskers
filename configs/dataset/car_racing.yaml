@@ -27,7 +27,7 @@ data_module:
       _target_: wiskers.envs.car_racing.policies.CarRacingHeuristicPolicy
     transform: ${transform}
     num_episodes: 20
-    min_steps: ${data_module.sampler.num_steps}
+    min_steps: ${data_module.buffer.sampler.num_steps}
     max_steps: 500
     seed: ${seed}
     verbose: true
@@ -36,12 +36,10 @@ data_module:
   buffer:
     _target_: wiskers.data.buffer.ReplayBuffer
     capacity_episodes: 1000  # Maximum number of complete episodes to keep in memory
+    sampler:
+      _target_: wiskers.data.sampler.UniformChunkSampler
+      num_steps: 50  # Consecutive steps per sampled chunk (must be <= collector.min_steps)
     device: cpu
-
-  # Sampler that extracts sequence chunks from episodes for training batches
-  sampler:
-    _target_: wiskers.data.sampler.UniformChunkSampler
-    num_steps: 50  # Consecutive steps per sampled chunk (must be <= collector.min_steps)
 
   # Transform that converts a sampled Episode chunk into PyTorch tensors
   transform: ${transform}

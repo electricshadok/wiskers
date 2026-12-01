@@ -46,7 +46,9 @@ def apply_ui_overrides(config: Any) -> Any:
     config.data_module.collector.min_steps = min(MIN_STEPS, int(config.data_module.collector.min_steps))
     if "obs_fields" in config.data_module.collector.env and "render" in config.data_module.collector.env.obs_fields:
         config.data_module.collector.env.obs_fields.render = None
-    config.data_module.sampler.num_steps = min(SAMPLER_NUM_STEPS, int(config.data_module.sampler.num_steps))
+    config.data_module.buffer.sampler.num_steps = min(
+        SAMPLER_NUM_STEPS, int(config.data_module.buffer.sampler.num_steps)
+    )
     config.data_module.num_workers = 0
     return config
 

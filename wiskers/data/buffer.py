@@ -9,6 +9,7 @@ from typing import Iterator, Sequence
 import torch
 
 from wiskers.data.episode import Episode
+from wiskers.data.sampler import TrajectorySampler
 
 
 class Buffer(ABC):
@@ -16,26 +17,38 @@ class Buffer(ABC):
     Abstract base class for episode buffers.
 
     Subclasses manage storage (e.g. deque with fixed capacity for ReplayBuffer,
-    or a list for RolloutBuffer). Episode indexing, iteration, and metrics
-    are provided by the base class.
+    or a list for RolloutBuffer). Episode indexing, iteration, sampling, and
+    metrics are provided by the base class.
 
     Args:
         episodes (list[Episode] | deque[Episode]): Underlying episode container.
+        sampler (TrajectorySampler | None): Optional sampling strategy used by
+            :meth:`sample`. Defaults to ``None``.
         device (torch.device | str): Device on which stored episodes are kept. Defaults to ``"cpu"``.
     """
 
     def __init__(
         self,
         episodes: list[Episode] | deque[Episode],
+        sampler: TrajectorySampler | None = None,
         device: torch.device | str = "cpu",
     ) -> None:
         self._episodes = episodes
+        self.sampler = sampler
         self.device = torch.device(device)
 
     def add(self, episode: Episode) -> None:
         """Store an episode in the buffer on self.device. Empty episodes are ignored."""
         if len(episode) > 0:
             self._episodes.append(episode.to(self.device))
+
+    def sample(self, batch_size: int = 1) -> list[Episode]:
+        """Sample ``batch_size`` episode chunks using ``self.sampler``."""
+        if self.sampler is None:
+            raise RuntimeError(f"{type(self).__name__} has no sampler configured.")
+        if self.is_empty:
+            raise RuntimeError(f"Cannot sample from an empty {type(self).__name__}.")
+        return self.sampler.sample(self.episodes, batch_size=batch_size)
 
     @abstractmethod
     def __repr__(self) -> str: ...
@@ -87,15 +100,17 @@ class ReplayBuffer(Buffer):
 
     Args:
         capacity_episodes (int): Max number of complete episodes to store before evicting.
+        sampler (TrajectorySampler | None): Optional sampling strategy used by :meth:`sample`.
         device (torch.device | str): Device on which stored episodes are kept. Defaults to ``"cpu"``.
     """
 
     def __init__(
         self,
         capacity_episodes: int,
+        sampler: TrajectorySampler | None = None,
         device: torch.device | str = "cpu",
     ) -> None:
-        super().__init__(deque(maxlen=capacity_episodes), device=device)
+        super().__init__(deque(maxlen=capacity_episodes), sampler=sampler, device=device)
         self.capacity_episodes = capacity_episodes
 
     def __repr__(self) -> str:
@@ -112,14 +127,16 @@ class RolloutBuffer(Buffer):
     Intended for on-policy algorithms (inherently online: PPO, A2C, TRPO, REINFORCE).
 
     Args:
+        sampler (TrajectorySampler | None): Optional sampling strategy used by :meth:`sample`.
         device (torch.device | str): Device on which stored episodes are kept. Defaults to ``"cpu"``.
     """
 
     def __init__(
         self,
+        sampler: TrajectorySampler | None = None,
         device: torch.device | str = "cpu",
     ) -> None:
-        super().__init__([], device=device)
+        super().__init__([], sampler=sampler, device=device)
 
     def __repr__(self) -> str:
         return f"RolloutBuffer(episodes={self.num_episodes}, total_steps={self.num_steps})"

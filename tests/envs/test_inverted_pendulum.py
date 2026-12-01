@@ -194,5 +194,5 @@ def test_inverted_pendulum_dataset_config():
         == "wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy"
     )
     assert list(cfg.data_module.collector.controller.image_size) == [3, 64, 64]
-    assert cfg.data_module.sampler.num_steps == 4
+    assert cfg.data_module.buffer.sampler.num_steps == 4
     assert cfg.data_module.collector.min_steps == 4

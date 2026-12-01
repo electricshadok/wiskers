@@ -33,7 +33,8 @@ def test_datamodule_train_dataloader():
     NUM_STEPS = 10
     BATCH_SIZE = 4
 
-    replay_buffer = ReplayBuffer(capacity_episodes=10)
+    sampler = UniformChunkSampler(num_steps=NUM_STEPS)
+    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
     replay_buffer.add(_make_episode(T=30))
 
     class DummyCollector:
@@ -41,11 +42,9 @@ def test_datamodule_train_dataloader():
         max_steps = 50
         controller = None
 
-    sampler = UniformChunkSampler(num_steps=NUM_STEPS)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))
     dm = TrajectoryDataModule(
         buffer=replay_buffer,
-        sampler=sampler,
         collector=DummyCollector(),
         transform=transform,
         batch_size=BATCH_SIZE,
@@ -161,12 +160,11 @@ def test_datamodule_with_collector(monkeypatch):
             buffer.add(_make_episode(T=20))
 
     collector = DummyCollector()
-    replay_buffer = ReplayBuffer(capacity_episodes=10)
     sampler = UniformChunkSampler(num_steps=10)
+    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))
     dm = TrajectoryDataModule(
         buffer=replay_buffer,
-        sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=2,
@@ -184,31 +182,37 @@ def test_datamodule_collector_validation():
             self.max_steps = max_steps
             self.controller = None
 
-    replay_buffer = ReplayBuffer(capacity_episodes=10)
     sampler = UniformChunkSampler(num_steps=20)
+    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))
 
+    # missing sampler on buffer
+    with pytest.raises(ValueError, match="requires buffer.sampler"):
+        TrajectoryDataModule(
+            buffer=ReplayBuffer(capacity_episodes=10),
+            collector=DummyCollector(min_steps=20, max_steps=50),
+            transform=transform,
+        )
+
     # num_steps > max_steps
-    with pytest.raises(ValueError, match="sampler.num_steps .* cannot be greater than collector.max_steps"):
+    with pytest.raises(ValueError, match="buffer.sampler.num_steps .* cannot be greater than collector.max_steps"):
         TrajectoryDataModule(
             buffer=replay_buffer,
-            sampler=sampler,
             collector=DummyCollector(min_steps=5, max_steps=15),
             transform=transform,
         )
 
     # collector.min_steps < sampler.num_steps
-    with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than sampler.num_steps"):
+    with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than buffer.sampler.num_steps"):
         TrajectoryDataModule(
             buffer=replay_buffer,
-            sampler=sampler,
             collector=DummyCollector(min_steps=10, max_steps=50),
             transform=transform,
         )
 
 
 def test_datamodule_supports_rollout_buffer():
-    rollout_buffer = RolloutBuffer()
+    rollout_buffer = RolloutBuffer(sampler=UniformChunkSampler(num_steps=10))
     rollout_buffer.add(_make_episode(T=20))
 
     class DummyCollector:
@@ -218,7 +222,6 @@ def test_datamodule_supports_rollout_buffer():
 
     dm = TrajectoryDataModule(
         buffer=rollout_buffer,
-        sampler=UniformChunkSampler(num_steps=10),
         collector=DummyCollector(),
         transform=EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0)),
         batch_size=2,

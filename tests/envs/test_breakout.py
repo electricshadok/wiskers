@@ -51,13 +51,11 @@ def test_breakout_env_observation_shape_and_ram():
 def test_breakout_datamodule_init():
     policy = BreakoutHeuristicPolicy()
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=100)
-    sampler = UniformChunkSampler(num_steps=20)
+    replay_buffer = ReplayBuffer(capacity_episodes=100, sampler=UniformChunkSampler(num_steps=20))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=policy, transform=transform, num_episodes=0, min_steps=20)
     dm = TrajectoryDataModule(
         buffer=replay_buffer,
-        sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=4,
@@ -73,25 +71,23 @@ def test_breakout_datamodule_init():
 def test_breakout_datamodule_validation():
     policy = BreakoutHeuristicPolicy()
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10)
+    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=50))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
 
-    # sampler.num_steps > collector.max_steps raises ValueError
-    with pytest.raises(ValueError, match="sampler.num_steps .* cannot be greater than collector.max_steps"):
+    # buffer.sampler.num_steps > collector.max_steps raises ValueError
+    with pytest.raises(ValueError, match="buffer.sampler.num_steps .* cannot be greater than collector.max_steps"):
         TrajectoryDataModule(
             buffer=replay_buffer,
-            sampler=UniformChunkSampler(num_steps=50),
             collector=Collector(
                 env=env, controller=policy, transform=transform, num_episodes=1, min_steps=40, max_steps=40
             ),
             transform=transform,
         )
 
-    # collector.min_steps < sampler.num_steps raises ValueError (no silent mutations)
-    with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than sampler.num_steps"):
+    # collector.min_steps < buffer.sampler.num_steps raises ValueError (no silent mutations)
+    with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than buffer.sampler.num_steps"):
         TrajectoryDataModule(
             buffer=replay_buffer,
-            sampler=UniformChunkSampler(num_steps=50),
             collector=Collector(
                 env=env, controller=policy, transform=transform, num_episodes=1, min_steps=20, max_steps=100
             ),
@@ -99,10 +95,9 @@ def test_breakout_datamodule_validation():
         )
 
     # default min_steps=0 when sampler.num_steps=50 also raises ValueError
-    with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than sampler.num_steps"):
+    with pytest.raises(ValueError, match="collector.min_steps .* cannot be less than buffer.sampler.num_steps"):
         TrajectoryDataModule(
             buffer=replay_buffer,
-            sampler=UniformChunkSampler(num_steps=50),
             collector=Collector(env=env, controller=policy, transform=transform, num_episodes=1, max_steps=100),
             transform=transform,
         )
@@ -111,15 +106,13 @@ def test_breakout_datamodule_validation():
 def test_breakout_datamodule_setup_and_dataloader():
     policy = BreakoutHeuristicPolicy(epsilon=0.0)
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10)
-    sampler = UniformChunkSampler(num_steps=5)
+    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=10, verbose=False
     )
     dm = TrajectoryDataModule(
         buffer=replay_buffer,
-        sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=2,
@@ -153,15 +146,13 @@ def test_breakout_datamodule_custom_policy():
 
     policy = ConstantFirePolicy()
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10)
-    sampler = UniformChunkSampler(num_steps=5)
+    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=6, verbose=False
     )
     dm = TrajectoryDataModule(
         buffer=replay_buffer,
-        sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=2,
@@ -183,15 +174,13 @@ def test_breakout_random_policy():
 def test_breakout_datamodule_with_sampler():
     policy = BreakoutHeuristicPolicy(epsilon=0.0)
     env = BreakoutEnv()
-    sampler = UniformChunkSampler(num_steps=5)
-    replay_buffer = ReplayBuffer(capacity_episodes=10)
+    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=10, verbose=False
     )
     dm = TrajectoryDataModule(
         buffer=replay_buffer,
-        sampler=sampler,
         collector=collector,
         transform=transform,
         batch_size=2,

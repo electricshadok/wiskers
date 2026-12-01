@@ -35,7 +35,7 @@ data_module:
       image_size: ${transform.render_shape}
     transform: ${transform}
     num_episodes: 20
-    min_steps: ${data_module.sampler.num_steps}
+    min_steps: ${data_module.buffer.sampler.num_steps}
     max_steps: 250
     seed: ${seed}
     verbose: true
@@ -44,12 +44,10 @@ data_module:
   buffer:
     _target_: wiskers.data.buffer.ReplayBuffer
     capacity_episodes: 500  # Maximum number of complete episodes to keep in memory
+    sampler:
+      _target_: wiskers.data.sampler.UniformChunkSampler
+      num_steps: 4  # Consecutive steps per sampled chunk (must be <= collector.min_steps)
     device: cpu
-
-  # Sampler that extracts sequence chunks from episodes for training batches
-  sampler:
-    _target_: wiskers.data.sampler.UniformChunkSampler
-    num_steps: 4  # Consecutive steps per sampled chunk (must be <= collector.min_steps)
 
   # Transform that converts a sampled Episode chunk into PyTorch tensors
   transform: ${transform}
