@@ -15,17 +15,17 @@ def test_load_config_defaults_inheritance():
     cfg = load_config("training/car_racing_world_models")
     assert "data_module" in cfg
     assert cfg.data_module.batch_size == 16
-    assert cfg.module._target_ == "wiskers.systems.world_models.WorldModels"
-    assert cfg.module.mdn_rnn.action_size == 3
+    assert cfg.algorithm._target_ == "wiskers.algorithms.world_models.WorldModels"
+    assert cfg.algorithm.mdn_rnn.action_size == 3
     assert "defaults" not in cfg
 
 
 def test_load_config_franka_kitchen_world_models_override():
     cfg = load_config("training/franka_kitchen_world_models")
     assert "data_module" in cfg
-    assert cfg.module._target_ == "wiskers.systems.world_models.WorldModels"
-    assert cfg.module.mdn_rnn.action_size == 9
-    assert cfg.module.controller.action_size == 9
+    assert cfg.algorithm._target_ == "wiskers.algorithms.world_models.WorldModels"
+    assert cfg.algorithm.mdn_rnn.action_size == 9
+    assert cfg.algorithm.controller.action_size == 9
     assert "defaults" not in cfg
 
 
@@ -94,7 +94,7 @@ def test_train_pipeline_cli_creates_folders_and_runs_pipeline():
             assert os.path.exists(saved_config_path)
             loaded = load_config(saved_config_path)
             assert "data_module" in loaded
-            assert "module" in loaded
+            assert "algorithm" in loaded
 
 
 def test_load_config_with_custom_config_path():

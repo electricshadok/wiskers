@@ -1,8 +1,8 @@
 # Wiskers Project Guidelines
 
 ## Package Structure & Imports
-- **Keep `__init__.py` empty**: Do not add re-exports, side effects, or `__all__` to `__init__.py` files (especially across `wiskers/nn/`, `wiskers/systems/`, and any new packages). Keeping `__init__.py` empty avoids circular imports, symbol collisions, `__all__` maintenance, and eager imports of heavy optional dependencies while keeping a 1-to-1 mapping from import paths to files.
-- **Use explicit submodule imports**: Import from the defining file path (e.g., `from wiskers.nn.conv.bam import BAM`, `from wiskers.systems.world_models import WorldModels`) and use full module `_target_` paths in Hydra configs under `configs/`.
+- **Keep `__init__.py` empty**: Do not add re-exports, side effects, or `__all__` to `__init__.py` files (especially across `wiskers/nn/`, `wiskers/algorithms/`, and any new packages). Keeping `__init__.py` empty avoids circular imports, symbol collisions, `__all__` maintenance, and eager imports of heavy optional dependencies while keeping a 1-to-1 mapping from import paths to files.
+- **Use explicit submodule imports**: Import from the defining file path (e.g., `from wiskers.nn.conv.bam import BAM`, `from wiskers.algorithms.world_models import WorldModels`) and use full module `_target_` paths in Hydra configs under `configs/`.
 
 ## Repository & `wiskers/` Architecture
 - **`wiskers/controller.py` & `wiskers/metrics.py`**: Core protocols and standalone utilities — `Controller` protocol (`action_spec: ActionSpec`, `obs: TensorDict, step -> action Tensor`) + `validate_controller(controller, action_spec)` for policies/planners, and VQ metrics (`codebook_usage_metrics`).
@@ -19,11 +19,11 @@
 - **`wiskers/nn/` (Pure PyTorch only)**:
   - Composable `torch.nn.Module` building blocks (`attention/`, `conv/`, `heads.py`, `losses.py`, `norm.py`, `quantizer.py`) and paper-specific world-model modules (`wm/planet/`, `wm/world_models/`).
   - Never import `lightning`, optimizers, or training-loop logic inside `wiskers/nn/`.
-- **`wiskers/systems/` (PyTorch Lightning)**:
-  - `lightning.LightningModule` training systems (`planet.py`, `ppo.py`, `world_models.py`) that assemble components from `wiskers/nn/`.
+- **`wiskers/algorithms/` (PyTorch Lightning)**:
+  - `lightning.LightningModule` training algorithms (`planet.py`, `ppo.py`, `world_models.py`) that assemble components from `wiskers/nn/`.
 - **`wiskers/pipeline/`**: Hydra/OmegaConf config loading (`config.py`), training/evaluation/dataset CLIs (`train.py`, `play.py`, `inspect_dataset.py`), and export/inference backends (`backends.py`: ONNX, SafeTensors, Checkpoint).
 - **Supporting root folders**:
-  - `configs/`: Hydra/OmegaConf YAML configs (`dataset/`, `module/`, `training/`).
+  - `configs/`: Hydra/OmegaConf YAML configs (`dataset/`, `algorithm/`, `training/`).
   - `tests/`: Unit/integration tests mirroring the `wiskers/` directory layout.
   - `webui/`: Streamlit interactive visualization app for inspecting datasets and rollouts.
 

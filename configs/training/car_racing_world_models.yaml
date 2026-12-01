@@ -1,7 +1,7 @@
 # Composition of dataset, model, and training configuration
 defaults:
   - dataset: car_racing
-  - module: world_models
+  - algorithm: world_models
   - _self_
 
 # Logger Configs

@@ -1,8 +1,8 @@
 import torch.nn as nn
 
+from wiskers.algorithms.world_models import WorldModels
 from wiskers.nn.wm.world_models.controller import Controller
 from wiskers.nn.wm.world_models.mdn_rnn import MDNRNN
-from wiskers.systems.world_models import WorldModels
 
 
 def test_world_models_init():

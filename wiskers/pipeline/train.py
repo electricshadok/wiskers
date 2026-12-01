@@ -38,7 +38,7 @@ class TrainCLI:
         self.config = load_config(config_name, config_path=config_path, overrides=overrides)
         L.seed_everything(seed=self.config.seed, workers=True)
 
-        self.model = instantiate(self.config.module, _convert_="all")
+        self.model = instantiate(self.config.algorithm, _convert_="all")
         self.datamodule = instantiate(self.config.data_module, _convert_="all")
 
     def _close_collector(self) -> None:

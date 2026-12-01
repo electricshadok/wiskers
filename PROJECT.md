@@ -125,8 +125,8 @@ flowchart TD
     }
     ```
 
-### 2.8 World Models & Systems (`wiskers.nn.wm.*` & `wiskers.systems.*`)
-- **Role**: PyTorch Lightning systems coordinating perception, memory dynamics, and training loops.
+### 2.8 World Models & Algorithms (`wiskers.nn.wm.*` & `wiskers.algorithms.*`)
+- **Role**: PyTorch Lightning training algorithms coordinating perception, memory dynamics, and training loops.
 - **Sub-components**:
   - **Vision / Perception ($V$)**: Encoders mapping high-dimensional observations $o_t$ to compact latents $z_t$, and decoders reconstructing $\hat{o}_t$ from $z_t$.
   - **Memory / Dynamics ($M$)**: Autoregressive or generative models predicting future latents $z_{t+1}$ conditioned on previous history $(z_{\le t}, a_{\le t})$.
@@ -140,18 +140,18 @@ To guarantee maximum modularity, configurations are decomposed into three indepe
 
 ```
 configs/
-├── datasets/     # Defines Env, Policy, Collector, Buffer, Sampler, Transform
-├── modules/      # Defines Neural Architectures (Vision, Dynamics, Controller)
-└── training/     # Composes Datasets + Modules, adding Trainer & Logger options
+├── dataset/      # Defines Env, Policy, Collector, Buffer, Sampler, Transform
+├── algorithm/    # Defines Training Algorithms & Neural Architectures (Vision, Dynamics, Controller)
+└── training/     # Composes Dataset + Algorithm, adding Trainer & Logger options
 ```
 
-A training config simply references a dataset and a module using Hydra `defaults:` and overrides only task-specific parameters:
+A training config simply references a dataset and an algorithm using Hydra `defaults:` and overrides only task-specific parameters:
 
 ```yaml
 # configs/training/car_racing_world_models.yaml
 defaults:
   - dataset: car_racing
-  - module: world_models
+  - algorithm: world_models
   - _self_
 
 tensor_board_logger:
@@ -195,12 +195,12 @@ Action (a_t) ─────────┬────────────�
 
 #### Execution in Wiskers:
 - **Data Ingestion**: `TrajectoryDataModule` supplies chunks of 50 steps from `CarRacing` or `FrankaKitchen`.
-- **Training Step (`wiskers/systems/world_models.py`)**:
+- **Training Step (`wiskers/algorithms/world_models.py`)**:
   1. The frozen encoder computes $z_t = \text{encoder}(o_t)$ for the sequence.
   2. The MDN-RNN consumes $(z_{0:T-1}, a_{0:T-1})$ to output mixture parameters $(\pi, \mu, \sigma)$ and termination probabilities $\hat{d}$.
   3. The model optimizes the MDN negative log-likelihood (`MDNRNN.mdn_loss`) and binary cross-entropy (`done_loss`).
 - **Zero-Code Environment Swapping**:
-  - Swap from CarRacing ($A=3$) to Franka Kitchen ($A=9$) simply by switching the dataset default and specifying `module.mdn_rnn.action_size: 9`.
+  - Swap from CarRacing ($A=3$) to Franka Kitchen ($A=9$) simply by switching the dataset default and specifying `algorithm.mdn_rnn.action_size: 9`.
 
 ---
 

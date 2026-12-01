@@ -1,11 +1,11 @@
 # Composition of dataset, model, and training configuration
 defaults:
   - dataset: franka_kitchen
-  - module: world_models
+  - algorithm: world_models
   - _self_
 
 # Franka Kitchen continuous control action dimension override (9-DoF)
-module:
+algorithm:
   mdn_rnn:
     action_size: 9
 

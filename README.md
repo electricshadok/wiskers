@@ -27,13 +27,13 @@ Wiskers is a modular PyTorch framework to build, train, and play world models an
 Wiskers composes environments, collectors, buffers, and neural models via Hydra config groups:
 
 - **`configs/dataset/`**: Environment adapters, rollout policies, collectors, replay buffers, and chunk samplers.
-- **`configs/module/`**: Lightning systems assembling pure-PyTorch blocks (`wiskers/nn/`).
-- **`configs/training/`**: Experiment entrypoints composing a dataset and module group in `defaults:`:
+- **`configs/algorithm/`**: Lightning training algorithms assembling pure-PyTorch blocks (`wiskers/nn/`).
+- **`configs/training/`**: Experiment entrypoints composing a dataset and algorithm group in `defaults:`:
 
 ```yaml
 defaults:
   - dataset: car_racing
-  - module: world_models
+  - algorithm: world_models
   - _self_
 ```
 
@@ -44,7 +44,7 @@ wiskers/
 ├── planner/     # Model-based receding-horizon MPC planners
 ├── data/        # Episode TensorDicts, buffers, samplers, Collector, DataModule
 ├── nn/          # Pure PyTorch blocks, losses, quantizers, WM components
-├── systems/     # PyTorch Lightning training systems (WorldModels, PlaNet)
+├── algorithms/  # PyTorch Lightning training algorithms (WorldModels, PlaNet, PPO)
 └── pipeline/    # Hydra config loader, CLI scripts (train, play, inspect_dataset), backends
 ```
 
@@ -97,8 +97,8 @@ Override config groups or nested hyperparameters directly from the command line:
 # Swap dataset group (e.g., train World Models on Breakout)
 uv run python wiskers/pipeline/train.py --config training/car_racing_world_models dataset=breakout
 
-# Override trainer or module parameters
-uv run python wiskers/pipeline/train.py --config training/car_racing_world_models trainer.max_epochs=20 module.vae.latent_dim=64
+# Override trainer or algorithm parameters
+uv run python wiskers/pipeline/train.py --config training/car_racing_world_models trainer.max_epochs=20 algorithm.mdn_rnn.latent_size=64
 ```
 
 ## Play
