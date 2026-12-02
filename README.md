@@ -7,7 +7,7 @@
 
 ![Wiskers Logo](https://raw.githubusercontent.com/electricshadok/wiskers/refs/heads/main/docs/wiskers_logo.png)
 
-Wiskers is a modular PyTorch framework to build, train, and play world models and policies in simulation. It decouples Torch-first environments, trajectory collection, replay buffers, neural blocks, and Lightning training systems so you can iterate cleanly from imagination to simulated execution.
+Wiskers is a modular PyTorch framework to build, train, and play world models and policies in simulation. It decouples Torch-first environments, trajectory collection, replay buffers, neural blocks, and Lightning training algorithms so you can iterate cleanly from imagination to simulated execution.
 
 > For the full architecture, component breakdown, and paper walkthroughs, see [PROJECT.md](PROJECT.md).
 
@@ -44,7 +44,7 @@ wiskers/
 ├── data/        # Episode TensorDicts, buffers, samplers, Collector, DataModule
 ├── nn/          # Pure PyTorch blocks, losses, quantizers, WM components
 ├── algorithms/  # PyTorch Lightning training algorithms (WorldModels, PlaNet, PPO)
-└── pipeline/    # Hydra config loader, CLI scripts (train, play, inspect_dataset), backends
+└── pipeline/    # Hydra config loader, entrypoints (train, play, inspect_dataset), backends
 ```
 
 ## Environments
@@ -88,7 +88,7 @@ uv run python wiskers/pipeline/train.py --config-path ./configs --config trainin
 
 > **Experiment Reproducibility**: Every full training run saves a resolved configuration snapshot to `experiments/<name>/<version>/config.yaml`, so any run can be reproduced or played directly via `--config`.
 
-### CLI Overrides
+### Config Overrides
 
 Override config groups or nested hyperparameters directly from the command line:
 
@@ -114,7 +114,7 @@ uv run python wiskers/pipeline/play.py --config training/car_racing_world_models
 
 ## Inspection
 
-### Dataset CLI
+### Dataset Inspector
 
 Verify trajectory collection, replay buffer shapes, and DataModule batches for any environment in [Environments](#environments):
 
