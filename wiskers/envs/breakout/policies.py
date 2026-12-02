@@ -4,9 +4,9 @@ from typing import Sequence
 import torch
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import DiscretePolicy
 from wiskers.envs.action_spec import DiscreteActionSpec
 from wiskers.nn.heads import CategoricalActor
-from wiskers.policy.base import DiscretePolicy
 
 
 class BreakoutPolicy(DiscretePolicy):

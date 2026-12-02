@@ -5,7 +5,7 @@ Modular rollout collector for trajectory-based RL and world models.
 import torch
 from tensordict import TensorDict
 
-from wiskers.controller import Controller, validate_controller
+from wiskers.controllers.protocol import Controller, validate_controller
 from wiskers.data.buffer import Buffer
 from wiskers.data.episode import Episode
 from wiskers.data.transforms import EpisodeToTensor

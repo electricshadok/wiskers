@@ -4,7 +4,7 @@ from typing import Any
 import lightning as L
 from hydra.utils import instantiate
 
-from wiskers.controller import Controller
+from wiskers.controllers.protocol import Controller
 from wiskers.data.buffer import RolloutBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor

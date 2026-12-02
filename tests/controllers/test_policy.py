@@ -4,7 +4,8 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from wiskers.controller import Controller, validate_controller
+from wiskers.controllers.policy import ContinuousPolicy, DiscretePolicy, Policy, RandomPolicy
+from wiskers.controllers.protocol import Controller, validate_controller
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
@@ -15,7 +16,6 @@ from wiskers.envs.franka_kitchen.policies import FrankaKitchenPolicy, FrankaKitc
 from wiskers.envs.gym_env import GymEnv
 from wiskers.envs.inverted_pendulum.policies import InvertedPendulumNeuralPolicy, InvertedPendulumPolicy
 from wiskers.envs.shadow_hand.policies import ShadowHandPolicy, ShadowHandRandomPolicy
-from wiskers.policy.base import ContinuousPolicy, DiscretePolicy, Policy, RandomPolicy
 
 
 class _DummyEnv(gym.Env):

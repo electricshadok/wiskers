@@ -5,12 +5,12 @@ from hydra.utils import instantiate
 from omegaconf import OmegaConf
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import ContinuousPolicy, DiscretePolicy
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
 from wiskers.envs.gym_env import GymEnv
-from wiskers.policy.base import ContinuousPolicy, DiscretePolicy
 
 
 class DummyPolicy(DiscretePolicy):

@@ -40,8 +40,7 @@ defaults:
 ```text
 wiskers/
 ├── envs/        # Torch-first Gymnasium & MuJoCo adapters + env policies
-├── policy/      # Discrete, continuous, and random Controller policies
-├── planner/     # Model-based receding-horizon MPC planners
+├── controllers/ # Controller protocol, base policies, and MPC planners
 ├── data/        # Episode TensorDicts, buffers, samplers, Collector, DataModule
 ├── nn/          # Pure PyTorch blocks, losses, quantizers, WM components
 ├── algorithms/  # PyTorch Lightning training algorithms (WorldModels, PlaNet, PPO)

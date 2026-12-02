@@ -6,8 +6,8 @@ from typing import Any
 
 import torch
 
+from wiskers.controllers.planners.base import DynamicsModel, Planner
 from wiskers.envs.action_spec import BoundedActionSpec
-from wiskers.planner.base import DynamicsModel, Planner
 
 
 class RandomShootingPlanner(Planner):

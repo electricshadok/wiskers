@@ -4,12 +4,12 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from wiskers.controller import Controller
+from wiskers.controllers.planners.random_shooting import RandomShootingPlanner
+from wiskers.controllers.protocol import Controller
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
 from wiskers.envs.gym_env import GymEnv
-from wiskers.planner.random_shooting import RandomShootingPlanner
 
 
 class TargetDynamicsModel:

@@ -4,12 +4,12 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from wiskers.controller import Controller
+from wiskers.controllers.planners.base import DynamicsModel, Planner
+from wiskers.controllers.protocol import Controller
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import GymEnv
-from wiskers.planner.base import DynamicsModel, Planner
 
 
 def _box_spec(dim: int) -> BoundedActionSpec:

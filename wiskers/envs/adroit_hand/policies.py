@@ -7,9 +7,9 @@ from typing import Sequence
 import torch
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import ContinuousPolicy
 from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.nn.heads import ContinuousActor
-from wiskers.policy.base import ContinuousPolicy
 
 
 class AdroitHandPolicy(ContinuousPolicy):

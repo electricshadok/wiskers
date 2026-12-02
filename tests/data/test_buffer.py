@@ -351,11 +351,11 @@ def test_collector_with_rollout_buffer():
     import gymnasium as gym
     import torch
 
+    from wiskers.controllers.policy import DiscretePolicy
     from wiskers.data.collector import Collector
     from wiskers.data.transforms import EpisodeToTensor
     from wiskers.envs.action_spec import DiscreteActionSpec
     from wiskers.envs.gym_env import GymEnv
-    from wiskers.policy.base import DiscretePolicy
 
     class DummyPolicy(DiscretePolicy):
         def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
