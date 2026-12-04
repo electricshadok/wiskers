@@ -5,8 +5,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
+from hydra.utils import instantiate
 from safetensors.torch import load_file
 
+from wiskers.algorithms.ppo import PPO
+from wiskers.data.buffer import RolloutBuffer
+from wiskers.data.sampler import SamplerWithoutReplacement
 from wiskers.pipeline.config import load_config
 from wiskers.pipeline.train import TrainCLI, TrainPipelineCLI
 
@@ -140,3 +144,70 @@ def test_train_pipeline_export_models_reloads_best_checkpoint(tmp_path):
             assert torch.equal(tensor, best_state[key]), f"Mismatch for {key}"
     finally:
         cli._close_collector()
+
+
+def test_load_config_ppo_inverted_pendulum_replaces_buffer_and_sampler():
+    cfg = load_config("training/ppo_inverted_pendulum")
+    assert cfg.algorithm._target_ == "wiskers.algorithms.ppo.PPO"
+    assert cfg.data_module.buffer._target_ == "wiskers.data.buffer.RolloutBuffer"
+    assert "capacity_episodes" not in cfg.data_module.buffer
+    assert cfg.data_module.buffer.sampler._target_ == "wiskers.data.sampler.SamplerWithoutReplacement"
+    assert cfg.data_module.buffer.sampler.num_steps == 1
+    assert cfg.data_module.collector.min_steps == 1
+    assert cfg.data_module.batch_size == 64
+    assert cfg.data_module.num_workers == 0
+
+    buffer = instantiate(cfg.data_module.buffer)
+    assert isinstance(buffer, RolloutBuffer)
+    assert isinstance(buffer.sampler, SamplerWithoutReplacement)
+    assert buffer.sampler.num_steps == 1
+
+    algo = instantiate(cfg.algorithm)
+    assert isinstance(algo, PPO)
+
+
+def test_load_config_replaces_node_when_target_changes(tmp_path):
+    # Changing _target_ on a nested node drops stale kwargs from the previous class
+    swap_yaml = tmp_path / "swap_sampler.yaml"
+    swap_yaml.write_text(
+        """defaults:
+  - dataset: car_racing
+  - _self_
+
+data_module:
+  buffer:
+    sampler:
+      _target_: wiskers.data.sampler.SamplerWithoutReplacement
+      num_steps: 2
+      shuffle: false
+"""
+    )
+    cfg = load_config(str(swap_yaml))
+    assert cfg.data_module.buffer._target_ == "wiskers.data.buffer.ReplayBuffer"
+    assert cfg.data_module.buffer.capacity_episodes == 1000
+    assert cfg.data_module.buffer.sampler._target_ == "wiskers.data.sampler.SamplerWithoutReplacement"
+    assert cfg.data_module.buffer.sampler.num_steps == 2
+    assert cfg.data_module.buffer.sampler.shuffle is False
+
+    # Swapping from SamplerWithoutReplacement -> RecencyWeightedSampler drops shuffle and drop_last
+    reswap_yaml = tmp_path / "reswap_sampler.yaml"
+    reswap_yaml.write_text(
+        """defaults:
+  - training: ppo_inverted_pendulum
+  - _self_
+
+data_module:
+  buffer:
+    sampler:
+      _target_: wiskers.data.sampler.RecencyWeightedSampler
+      num_steps: 8
+      recency_factor: 1.5
+"""
+    )
+    cfg2 = load_config(str(reswap_yaml))
+    assert cfg2.data_module.buffer.sampler._target_ == "wiskers.data.sampler.RecencyWeightedSampler"
+    assert "shuffle" not in cfg2.data_module.buffer.sampler
+    assert "drop_last" not in cfg2.data_module.buffer.sampler
+    assert cfg2.data_module.buffer.sampler.recency_factor == 1.5
+    sampler = instantiate(cfg2.data_module.buffer.sampler)
+    assert sampler.num_steps == 8

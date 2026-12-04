@@ -5,7 +5,7 @@ from tensordict import TensorDict
 from wiskers.data.buffer import ReplayBuffer, RolloutBuffer
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.episode import Episode
-from wiskers.data.sampler import UniformChunkSampler
+from wiskers.data.sampler import SamplerWithoutReplacement, UniformChunkSampler
 from wiskers.data.transforms import EpisodeToTensor
 
 
@@ -230,3 +230,32 @@ def test_datamodule_supports_rollout_buffer():
     batch = next(iter(dm.train_dataloader()))
     assert batch["obs"]["render"].shape == (2, 11, 3, 8, 8)
     assert batch["action"].shape == (2, 10, 4)
+
+
+def test_datamodule_finite_iteration_with_sampler_without_replacement():
+    # Episode T=10, num_steps=2, default stride=2 -> 5 non-overlapping chunks total
+    sampler = SamplerWithoutReplacement(num_steps=2, shuffle=False)
+    rollout_buffer = RolloutBuffer(sampler=sampler)
+    rollout_buffer.add(_make_episode(T=10))
+
+    class DummyCollector:
+        min_steps = 2
+        max_steps = 20
+        controller = None
+
+    dm = TrajectoryDataModule(
+        buffer=rollout_buffer,
+        collector=DummyCollector(),
+        transform=EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0)),
+        batch_size=3,
+    )
+    dm.setup()
+
+    loader = dm.train_dataloader()
+    batches_epoch1 = list(loader)
+    assert [b["action"].shape[0] for b in batches_epoch1] == [3, 2]
+    assert batches_epoch1[0]["obs"]["render"].shape == (3, 3, 3, 8, 8)
+
+    # Next epoch automatically resets the finite sampler and yields a full second pass
+    batches_epoch2 = list(dm.train_dataloader())
+    assert [b["action"].shape[0] for b in batches_epoch2] == [3, 2]

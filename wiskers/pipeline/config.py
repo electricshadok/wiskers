@@ -1,8 +1,39 @@
+import copy
 import glob
 import os
+from typing import Any
 
 import omegaconf
 from omegaconf import DictConfig, OmegaConf
+
+
+def _merge_dicts(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Deep-merge ``override`` onto ``base``, replacing nodes whose ``_target_`` changes."""
+    merged = copy.deepcopy(base)
+    for key, value in override.items():
+        existing = merged.get(key)
+        if isinstance(existing, dict) and isinstance(value, dict):
+            existing_target = existing.get("_target_")
+            override_target = value.get("_target_")
+            if existing_target is not None and override_target is not None and existing_target != override_target:
+                merged[key] = copy.deepcopy(value)
+            else:
+                merged[key] = _merge_dicts(existing, value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def _merge_configs(configs: list[DictConfig]) -> DictConfig:
+    """Merge DictConfigs preserving unresolved ``${...}`` interpolations and swapping mismatched ``_target_``s."""
+    merged: dict[str, Any] = {}
+    for cfg in configs:
+        container = OmegaConf.to_container(cfg, resolve=False)
+        assert isinstance(container, dict)
+        merged = _merge_dicts(merged, {str(k): v for k, v in container.items()})
+    result = OmegaConf.create(merged)
+    assert isinstance(result, DictConfig)
+    return result
 
 
 def resolve_config_file(config_name: str, config_path: str = "./configs") -> str:
@@ -81,6 +112,8 @@ def load_config(
     if not isinstance(raw_cfg, DictConfig) or "defaults" not in raw_cfg:
         if dotlist_overrides:
             cli_cfg = OmegaConf.from_dotlist(dotlist_overrides)
+            if isinstance(raw_cfg, DictConfig):
+                return _merge_configs([raw_cfg, cli_cfg])
             return OmegaConf.merge(raw_cfg, cli_cfg)
         return raw_cfg
 
@@ -107,11 +140,11 @@ def load_config(
     if not self_merged:
         configs_to_merge.append(raw_cfg)
 
-    merged = OmegaConf.merge(*configs_to_merge)
+    merged = _merge_configs(configs_to_merge)
 
     if dotlist_overrides:
         cli_cfg = OmegaConf.from_dotlist(dotlist_overrides)
-        merged = OmegaConf.merge(merged, cli_cfg)
+        merged = _merge_configs([merged, cli_cfg])
 
     return merged
 

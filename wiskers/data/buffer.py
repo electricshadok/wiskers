@@ -38,9 +38,11 @@ class Buffer(ABC):
         self.device = torch.device(device)
 
     def add(self, episode: Episode) -> None:
-        """Store an episode in the buffer on self.device. Empty episodes are ignored."""
+        """Store a non-empty episode on self.device and reset sampler iteration state."""
         if len(episode) > 0:
             self._episodes.append(episode.to(self.device))
+            if self.sampler is not None:
+                self.sampler.reset()
 
     def sample(self, batch_size: int = 1) -> list[Episode]:
         """Sample ``batch_size`` episode chunks using ``self.sampler``."""
@@ -54,8 +56,10 @@ class Buffer(ABC):
     def __repr__(self) -> str: ...
 
     def reset(self) -> None:
-        """Clear all stored episodes in the buffer."""
+        """Clear all stored episodes in the buffer and reset sampler iteration state."""
         self._episodes.clear()
+        if self.sampler is not None:
+            self.sampler.reset()
 
     @property
     def is_empty(self) -> bool:

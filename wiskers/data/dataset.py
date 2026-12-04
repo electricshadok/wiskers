@@ -4,9 +4,11 @@ PyTorch IterableDataset backed by a Buffer.
 Wraps the buffer in a thin Dataset so it can be used with a standard
 DataLoader. Each iteration yields one Episode chunk of length num_steps.
 
-The dataset streams samples indefinitely as an infinite generator.
-Use the DataLoader's `batch_size` to control how many chunks form a batch,
-and control training duration via Trainer `max_steps` or `limit_train_batches`.
+For stateless with-replacement samplers (``UniformChunkSampler``,
+``RecencyWeightedSampler``), the dataset streams samples indefinitely — control
+epoch length via Trainer ``max_steps`` or ``limit_train_batches``. For finite
+samplers (``SamplerWithoutReplacement``), iteration ends cleanly via
+``StopIteration`` after a single pass over the buffer.
 
     sampler   = UniformChunkSampler(num_steps=50)
     buffer    = ReplayBuffer(capacity_episodes=1000, sampler=sampler)
@@ -27,10 +29,11 @@ from wiskers.data.transforms import EpisodeToTensor
 
 class TrajectoryDataset(IterableDataset):
     """
-    Infinite-stream IterableDataset that draws random chunks from a Buffer.
+    IterableDataset that draws chunks from a Buffer using ``buffer.sampler``.
 
-    Each call to __iter__ yields individual Episode chunks as tensor dicts indefinitely.
-    The DataLoader collates these into batches of shape (B, T, ...).
+    Streams indefinitely for with-replacement samplers and stops after one full
+    pass when ``buffer.sampler`` raises ``StopIteration``. The DataLoader
+    collates yielded chunks into batches of shape ``(B, T, ...)``.
 
     Args:
         buffer (Buffer): Episode buffer configured with a sampler.
@@ -49,8 +52,13 @@ class TrajectoryDataset(IterableDataset):
         self.transform = transform
 
     def __iter__(self):
+        assert self.buffer.sampler is not None
+        self.buffer.sampler.reset()
         while True:
             if self.buffer.is_empty:
                 raise RuntimeError("TrajectoryDataset: buffer is empty. Add episodes before starting training.")
-            chunk = self.buffer.sample(batch_size=1)[0]
+            try:
+                chunk = self.buffer.sample(batch_size=1)[0]
+            except StopIteration:
+                return
             yield self.transform(chunk)

@@ -1,0 +1,39 @@
+# Composition of dataset, algorithm, and training configuration
+defaults:
+  - dataset: inverted_pendulum
+  - algorithm: ppo
+  - _self_
+
+# Override ReplayBuffer -> RolloutBuffer + finite SamplerWithoutReplacement for on-policy PPO
+data_module:
+  buffer:
+    _target_: wiskers.data.buffer.RolloutBuffer
+    sampler:
+      _target_: wiskers.data.sampler.SamplerWithoutReplacement
+      num_steps: 1
+      shuffle: true
+      drop_last: false
+    device: cpu
+  batch_size: 64
+  num_workers: 0
+
+# Logger Configs
+tensor_board_logger:
+  save_dir: "./experiments"
+  name: "ppo"
+  version: null
+
+# Export model
+export_onnx: False
+export_safetensors: False
+
+# Training Configs
+earlystopping: False
+
+# lightning.Trainer Config
+trainer:
+  limit_train_batches: 1.0
+  limit_test_batches: 1.0
+  limit_val_batches: 1.0
+  max_epochs: 100
+  log_every_n_steps: 10

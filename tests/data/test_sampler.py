@@ -9,6 +9,7 @@ from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.episode import Episode
 from wiskers.data.sampler import (
     RecencyWeightedSampler,
+    SamplerWithoutReplacement,
     UniformChunkSampler,
 )
 from wiskers.data.transforms import EpisodeToTensor
@@ -131,3 +132,196 @@ def test_datamodule_with_buffer_sampler():
 def test_replay_buffer_capacity_episodes():
     buf = ReplayBuffer(capacity_episodes=50)
     assert buf.capacity_episodes == 50
+
+
+def _make_indexed_episode(start_id: int, T: int) -> Episode:
+    """Build an episode whose reward encodes unique transition IDs [start_id, start_id + T)."""
+    terminated = torch.zeros(T, 1, dtype=torch.bool)
+    truncated = torch.zeros(T, 1, dtype=torch.bool)
+    ids = torch.arange(start_id, start_id + T, dtype=torch.float32).unsqueeze(-1)
+    return Episode(
+        obs=TensorDict({"render": torch.zeros(T + 1, 8, 8, 3, dtype=torch.uint8)}, batch_size=[T + 1]),
+        action=torch.zeros(T, 4, dtype=torch.float32),
+        reward=ids,
+        terminated=terminated,
+        truncated=truncated,
+    )
+
+
+def test_sampler_without_replacement_covers_all_transitions_once():
+    sampler = SamplerWithoutReplacement(num_steps=1, shuffle=True)
+    buffer = RolloutBuffer(sampler=sampler)
+    buffer.add(_make_indexed_episode(start_id=0, T=5))
+    buffer.add(_make_indexed_episode(start_id=100, T=3))
+
+    seen: list[int] = []
+    while True:
+        try:
+            chunks = buffer.sample(batch_size=3)
+        except StopIteration:
+            break
+        seen.extend(int(chunk.reward.item()) for chunk in chunks)
+
+    expected = [0, 1, 2, 3, 4, 100, 101, 102]
+    assert sorted(seen) == expected
+    assert len(seen) == len(expected)
+
+    # Subsequent calls stay exhausted until reset()
+    with pytest.raises(StopIteration):
+        buffer.sample(batch_size=1)
+
+    sampler.reset()
+    second_pass: list[int] = []
+    while True:
+        try:
+            chunks = buffer.sample(batch_size=4)
+        except StopIteration:
+            break
+        second_pass.extend(int(chunk.reward.item()) for chunk in chunks)
+    assert sorted(second_pass) == expected
+
+
+def test_sampler_without_replacement_chunk_stride_and_drop_last():
+    # T=9, num_steps=4 -> default non-overlapping stride=4 yields starts [0, 4] (2 chunks)
+    sampler = SamplerWithoutReplacement(num_steps=4, shuffle=False)
+    assert sampler.stride == 4
+    buffer = RolloutBuffer(sampler=sampler)
+    buffer.add(_make_indexed_episode(start_id=0, T=9))
+
+    first = buffer.sample(batch_size=1)
+    second = buffer.sample(batch_size=2)
+    assert [int(first[0].reward[0].item()), int(second[0].reward[0].item())] == [0, 4]
+    with pytest.raises(StopIteration):
+        buffer.sample(batch_size=1)
+
+    # Custom stride=2 yields starts [0, 2, 4] (3 chunks); drop_last=True with batch_size=2 drops trailing 1
+    strided = SamplerWithoutReplacement(num_steps=4, stride=2, shuffle=False, drop_last=True)
+    batches = strided.sample(buffer.episodes, batch_size=2)
+    assert [int(c.reward[0].item()) for c in batches] == [0, 2]
+    with pytest.raises(StopIteration):
+        strided.sample(buffer.episodes, batch_size=2)
+
+    with pytest.raises(ValueError, match="stride must be >= 1"):
+        SamplerWithoutReplacement(num_steps=4, stride=0)
+    with pytest.raises(ValueError, match="batch_size must be >= 1"):
+        strided.sample(buffer.episodes, batch_size=0)
+    with pytest.raises(RuntimeError, match="empty episode sequence"):
+        SamplerWithoutReplacement(num_steps=1).sample([], batch_size=1)
+    with pytest.raises(RuntimeError, match="no episodes in buffer have length >= 20"):
+        SamplerWithoutReplacement(num_steps=20).sample(buffer.episodes, batch_size=1)
+
+
+def test_buffer_reset_resets_sampler():
+    sampler = SamplerWithoutReplacement(num_steps=1, shuffle=False)
+    buffer = RolloutBuffer(sampler=sampler)
+    buffer.add(_make_indexed_episode(start_id=0, T=5))
+
+    first_batch = buffer.sample(batch_size=2)
+    assert [int(c.reward.item()) for c in first_batch] == [0, 1]
+
+    # Reset buffer (clearing old episodes) and refill with shorter rollout; must not keep stale indices
+    buffer.reset()
+    buffer.add(_make_indexed_episode(start_id=50, T=2))
+
+    seen: list[int] = []
+    while True:
+        try:
+            chunks = buffer.sample(batch_size=2)
+        except StopIteration:
+            break
+        seen.extend(int(c.reward.item()) for c in chunks)
+    assert seen == [50, 51]
+
+
+def test_hydra_rollout_buffer_with_sampler_without_replacement():
+    cfg = OmegaConf.create(
+        {
+            "_target_": "wiskers.data.buffer.RolloutBuffer",
+            "sampler": {
+                "_target_": "wiskers.data.sampler.SamplerWithoutReplacement",
+                "num_steps": 1,
+                "shuffle": False,
+            },
+        }
+    )
+    buffer = instantiate(cfg)
+    assert isinstance(buffer, RolloutBuffer)
+    assert isinstance(buffer.sampler, SamplerWithoutReplacement)
+    assert buffer.sampler.num_steps == 1
+    assert buffer.sampler.shuffle is False
+
+
+def test_sampler_seed_reproducibility_and_isolation():
+    import random
+
+    # Two seeded SamplerWithoutReplacement instances produce identical shuffle order
+    # even when the global random module state changes between calls.
+    buf_a = RolloutBuffer(sampler=SamplerWithoutReplacement(num_steps=1, shuffle=True, seed=123))
+    buf_b = RolloutBuffer(sampler=SamplerWithoutReplacement(num_steps=1, shuffle=True, seed=123))
+    for buf in (buf_a, buf_b):
+        buf.add(_make_indexed_episode(start_id=0, T=12))
+
+    random.seed(999)
+    pass1_a = [int(c.reward.item()) for c in buf_a.sample(batch_size=12)]
+    random.seed(42)
+    _ = [random.random() for _ in range(50)]
+    pass1_b = [int(c.reward.item()) for c in buf_b.sample(batch_size=12)]
+    assert pass1_a == pass1_b
+
+    # Resetting produces a deterministic yet distinct second-pass shuffle (not stuck on pass 1).
+    assert buf_a.sampler is not None and buf_b.sampler is not None
+    buf_a.sampler.reset()
+    buf_b.sampler.reset()
+    pass2_a = [int(c.reward.item()) for c in buf_a.sample(batch_size=12)]
+    pass2_b = [int(c.reward.item()) for c in buf_b.sample(batch_size=12)]
+    assert pass2_a == pass2_b
+    assert pass2_a != pass1_a
+
+    # Two seeded UniformChunkSampler instances also produce identical sequences isolated from global random.
+    rep_a = ReplayBuffer(capacity_episodes=5, sampler=UniformChunkSampler(num_steps=4, seed=123))
+    rep_b = ReplayBuffer(capacity_episodes=5, sampler=UniformChunkSampler(num_steps=4, seed=123))
+    ep = _make_indexed_episode(start_id=0, T=20)
+    rep_a.add(ep)
+    rep_b.add(ep)
+
+    random.seed(111)
+    starts_a = [int(c.reward[0].item()) for c in rep_a.sample(batch_size=6)]
+    random.seed(222)
+    starts_b = [int(c.reward[0].item()) for c in rep_b.sample(batch_size=6)]
+    assert starts_a == starts_b
+
+
+def test_buffer_add_resets_sampler():
+    sampler = SamplerWithoutReplacement(num_steps=1, shuffle=False)
+    rollout = RolloutBuffer(sampler=sampler)
+    rollout.add(_make_indexed_episode(start_id=0, T=3))
+
+    # Consume 2 of 3 transitions, then add a new episode mid-pass.
+    assert [int(c.reward.item()) for c in rollout.sample(batch_size=2)] == [0, 1]
+    rollout.add(_make_indexed_episode(start_id=10, T=2))
+
+    seen: list[int] = []
+    while True:
+        try:
+            chunks = rollout.sample(batch_size=2)
+        except StopIteration:
+            break
+        seen.extend(int(c.reward.item()) for c in chunks)
+    assert seen == [0, 1, 2, 10, 11]
+
+    # Adding to a full ReplayBuffer evicts the oldest episode (FIFO) and must also reset sampler indices.
+    replay = ReplayBuffer(capacity_episodes=2, sampler=SamplerWithoutReplacement(num_steps=1, shuffle=False))
+    replay.add(_make_indexed_episode(start_id=0, T=3))
+    replay.add(_make_indexed_episode(start_id=10, T=3))
+    assert [int(c.reward.item()) for c in replay.sample(batch_size=2)] == [0, 1]
+
+    # Evicts episode [0, 1, 2] -> remaining episodes are [10, 11, 12] and [20, 21]
+    replay.add(_make_indexed_episode(start_id=20, T=2))
+    replay_seen: list[int] = []
+    while True:
+        try:
+            chunks = replay.sample(batch_size=3)
+        except StopIteration:
+            break
+        replay_seen.extend(int(c.reward.item()) for c in chunks)
+    assert replay_seen == [10, 11, 12, 20, 21]
