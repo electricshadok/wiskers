@@ -1,5 +1,0 @@
-# PlaNet Architecture (Hafner et al., 2019)
-algorithm:
-  _target_: wiskers.algorithms.planet.PlaNet
-  learning_rate: 1e-3
-
