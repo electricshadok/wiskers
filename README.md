@@ -33,7 +33,7 @@ Wiskers composes environments, collectors, buffers, and neural models via Hydra 
 ```yaml
 defaults:
   - dataset: car_racing
-  - algorithm: world_models
+  - algorithm: wm
   - _self_
 ```
 
@@ -76,14 +76,14 @@ Launch training with any configuration under `configs/training/`:
 # Run with a config group name
 uv run python wiskers/pipeline/train.py --config <training_config>
 
-# Example: train World Models on CarRacing (resolves ./configs/training/car_racing_world_models.yaml)
-uv run python wiskers/pipeline/train.py --config training/car_racing_world_models
+# Example: train World Models on CarRacing (resolves ./configs/training/wm_car_racing.yaml)
+uv run python wiskers/pipeline/train.py --config training/wm_car_racing
 
 # Or pass a direct YAML path (including saved snapshots for reproducibility)
-uv run python wiskers/pipeline/train.py --config experiments/world_models/version_0/config.yaml
+uv run python wiskers/pipeline/train.py --config experiments/wm/version_0/config.yaml
 
 # Optional custom config root directory
-uv run python wiskers/pipeline/train.py --config-path ./configs --config training/car_racing_world_models
+uv run python wiskers/pipeline/train.py --config-path ./configs --config training/wm_car_racing
 ```
 
 > **Experiment Reproducibility**: Every full training run saves a resolved configuration snapshot to `experiments/<name>/<version>/config.yaml`, so any run can be reproduced or played directly via `--config`.
@@ -94,10 +94,10 @@ Override config groups or nested hyperparameters directly from the command line:
 
 ```bash
 # Swap dataset group (e.g., train World Models on Breakout)
-uv run python wiskers/pipeline/train.py --config training/car_racing_world_models dataset=breakout
+uv run python wiskers/pipeline/train.py --config training/wm_car_racing dataset=breakout
 
 # Override trainer or algorithm parameters
-uv run python wiskers/pipeline/train.py --config training/car_racing_world_models trainer.max_epochs=20 algorithm.mdn_rnn.latent_size=64
+uv run python wiskers/pipeline/train.py --config training/wm_car_racing trainer.max_epochs=20 algorithm.mdn_rnn.latent_size=64
 ```
 
 ## Play
@@ -109,7 +109,7 @@ Play a trained checkpoint or exported artifact (`.ckpt`, `.safetensors`, `.onnx`
 uv run python wiskers/pipeline/play.py --config <training_config> --checkpoint <artifact_path>
 
 # Example
-uv run python wiskers/pipeline/play.py --config training/car_racing_world_models --checkpoint experiments/world_models/version_0/checkpoints/best.ckpt
+uv run python wiskers/pipeline/play.py --config training/wm_car_racing --checkpoint experiments/wm/version_0/checkpoints/best.ckpt
 ```
 
 ## Inspection
@@ -152,8 +152,8 @@ uv run pytest
 Use `--fast_dev_run` for a single-batch sanity check or `--quick_run` for a short end-to-end training run with checkpointing and logging:
 
 ```bash
-uv run python wiskers/pipeline/train.py --config training/car_racing_world_models --fast_dev_run
-uv run python wiskers/pipeline/train.py --config training/car_racing_world_models --quick_run
+uv run python wiskers/pipeline/train.py --config training/wm_car_racing --fast_dev_run
+uv run python wiskers/pipeline/train.py --config training/wm_car_racing --quick_run
 ```
 
 ### Code Quality

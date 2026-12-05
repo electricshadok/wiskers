@@ -18,7 +18,7 @@ class PlayCLI:
     Command-line interface for playing a trained policy or model checkpoint in an environment.
 
     Args:
-        config_name: Configuration name (e.g. ``'training/car_racing_world_models'``) or YAML path.
+        config_name: Configuration name (e.g. ``'training/wm_car_racing'``) or YAML path.
         config_path: Root configuration directory (default: ``'./configs'``).
         overrides: Optional CLI configuration overrides.
     """
@@ -100,7 +100,7 @@ if __name__ == "__main__":
         "--config",
         type=str,
         required=True,
-        help="Configuration name relative to config-path (e.g. training/car_racing_world_models)",
+        help="Configuration name relative to config-path (e.g. training/wm_car_racing)",
     )
     parser.add_argument(
         "--checkpoint",

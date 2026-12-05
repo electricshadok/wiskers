@@ -1,6 +1,6 @@
 # World Models Architecture (Ha & Schmidhuber, 2018)
 algorithm:
-  _target_: wiskers.algorithms.world_models.WorldModels
+  _target_: wiskers.algorithms.wm.WorldModels
 
   # V model (frozen): [N, 3, 64, 64] -> z [N, 32]
   encoder:

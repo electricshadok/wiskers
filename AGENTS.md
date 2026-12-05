@@ -2,7 +2,7 @@
 
 ## Package Structure & Imports
 - **Keep `__init__.py` empty**: Do not add re-exports, side effects, or `__all__` to `__init__.py` files (especially across `wiskers/nn/`, `wiskers/algorithms/`, and any new packages). Keeping `__init__.py` empty avoids circular imports, symbol collisions, `__all__` maintenance, and eager imports of heavy optional dependencies while keeping a 1-to-1 mapping from import paths to files.
-- **Use explicit submodule imports**: Import from the defining file path (e.g., `from wiskers.nn.conv.bam import BAM`, `from wiskers.algorithms.world_models import WorldModels`) and use full module `_target_` paths in Hydra configs under `configs/`.
+- **Use explicit submodule imports**: Import from the defining file path (e.g., `from wiskers.nn.conv.bam import BAM`, `from wiskers.algorithms.wm import WorldModels`) and use full module `_target_` paths in Hydra configs under `configs/`.
 
 ## Repository & `wiskers/` Architecture
 - **`wiskers/metrics.py`**: Standalone utilities — VQ codebook metrics (`codebook_usage_metrics`).
@@ -22,7 +22,7 @@
   - Composable `torch.nn.Module` building blocks (`attention/`, `conv/`, `heads.py`, `losses.py`, `norm.py`, `quantizer.py`) and paper-specific world-model modules (`wm/planet/`, `wm/world_models/`).
   - Never import `lightning`, optimizers, or training-loop logic inside `wiskers/nn/`.
 - **`wiskers/algorithms/` (PyTorch Lightning)**:
-  - `lightning.LightningModule` training algorithms (`ppo.py`, `world_models.py`) that assemble components from `wiskers/nn/`.
+  - `lightning.LightningModule` training algorithms (`ppo.py`, `wm.py`) that assemble components from `wiskers/nn/`.
 - **`wiskers/pipeline/`**: Hydra/OmegaConf config loading (`config.py`), training/evaluation/dataset CLIs (`train.py`, `play.py`, `inspect_dataset.py`), and export/inference backends (`backends.py`: ONNX, SafeTensors, Checkpoint).
 - **Supporting root folders**:
   - `configs/`: Hydra/OmegaConf YAML configs (`dataset/`, `algorithm/`, `training/`).

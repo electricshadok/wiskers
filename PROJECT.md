@@ -148,15 +148,15 @@ configs/
 A training config simply references a dataset and an algorithm using Hydra `defaults:` and overrides only task-specific parameters:
 
 ```yaml
-# configs/training/car_racing_world_models.yaml
+# configs/training/wm_car_racing.yaml
 defaults:
   - dataset: car_racing
-  - algorithm: world_models
+  - algorithm: wm
   - _self_
 
 tensor_board_logger:
   save_dir: "./experiments"
-  name: "world_models"
+  name: "wm"
 
 trainer:
   max_epochs: 100
@@ -195,7 +195,7 @@ Action (a_t) ─────────┬────────────�
 
 #### Execution in Wiskers:
 - **Data Ingestion**: `TrajectoryDataModule` supplies chunks of 50 steps from `CarRacing` or `FrankaKitchen`.
-- **Training Step (`wiskers/algorithms/world_models.py`)**:
+- **Training Step (`wiskers/algorithms/wm.py`)**:
   1. The frozen encoder computes $z_t = \text{encoder}(o_t)$ for the sequence.
   2. The MDN-RNN consumes $(z_{0:T-1}, a_{0:T-1})$ to output mixture parameters $(\pi, \mu, \sigma)$ and termination probabilities $\hat{d}$.
   3. The model optimizes the MDN negative log-likelihood (`MDNRNN.mdn_loss`) and binary cross-entropy (`done_loss`).

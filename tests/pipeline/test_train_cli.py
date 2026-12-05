@@ -16,18 +16,18 @@ from wiskers.pipeline.train import TrainCLI, TrainPipelineCLI
 
 
 def test_load_config_defaults_inheritance():
-    cfg = load_config("training/car_racing_world_models")
+    cfg = load_config("training/wm_car_racing")
     assert "data_module" in cfg
     assert cfg.data_module.batch_size == 16
-    assert cfg.algorithm._target_ == "wiskers.algorithms.world_models.WorldModels"
+    assert cfg.algorithm._target_ == "wiskers.algorithms.wm.WorldModels"
     assert cfg.algorithm.mdn_rnn.action_size == 3
     assert "defaults" not in cfg
 
 
-def test_load_config_franka_kitchen_world_models_override():
-    cfg = load_config("training/franka_kitchen_world_models")
+def test_load_config_wm_franka_kitchen_override():
+    cfg = load_config("training/wm_franka_kitchen")
     assert "data_module" in cfg
-    assert cfg.algorithm._target_ == "wiskers.algorithms.world_models.WorldModels"
+    assert cfg.algorithm._target_ == "wiskers.algorithms.wm.WorldModels"
     assert cfg.algorithm.mdn_rnn.action_size == 9
     assert cfg.algorithm.controller.action_size == 9
     assert "defaults" not in cfg
@@ -55,7 +55,7 @@ data_module:
 
 def test_load_config_cli_overrides():
     cfg = load_config(
-        "training/car_racing_world_models",
+        "training/wm_car_racing",
         overrides=["dataset=breakout", "trainer.max_epochs=42", "data_module.buffer.sampler.num_steps=32"],
     )
     assert cfg.data_module.collector.env._target_ == "wiskers.envs.breakout.env.BreakoutEnv"
@@ -66,7 +66,7 @@ def test_load_config_cli_overrides():
 
 def test_train_cli_fast_dev_run_does_not_create_pipeline_folders():
     with tempfile.TemporaryDirectory() as tmpdir:
-        cli = TrainCLI("training/car_racing_world_models")
+        cli = TrainCLI("training/wm_car_racing")
         cli.config.tensor_board_logger.save_dir = tmpdir
 
         with patch("lightning.Trainer.fit"):
@@ -77,7 +77,7 @@ def test_train_cli_fast_dev_run_does_not_create_pipeline_folders():
 
 def test_train_pipeline_cli_creates_folders_and_runs_pipeline():
     with tempfile.TemporaryDirectory() as tmpdir:
-        cli = TrainPipelineCLI("training/car_racing_world_models")
+        cli = TrainPipelineCLI("training/wm_car_racing")
         cli.config.tensor_board_logger.save_dir = tmpdir
 
         # Nothing should be created before run()
@@ -121,7 +121,7 @@ def test_load_config_with_custom_config_path():
 
 
 def test_train_pipeline_export_models_reloads_best_checkpoint(tmp_path):
-    cli = TrainPipelineCLI("training/car_racing_world_models")
+    cli = TrainPipelineCLI("training/wm_car_racing")
     try:
         best_ckpt_path = tmp_path / "best.ckpt"
         best_state = {k: v.clone() for k, v in cli.model.state_dict().items()}

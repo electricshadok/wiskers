@@ -1,18 +1,13 @@
 # Composition of dataset, model, and training configuration
 defaults:
-  - dataset: franka_kitchen
-  - algorithm: world_models
+  - dataset: car_racing
+  - algorithm: wm
   - _self_
-
-# Franka Kitchen continuous control action dimension override (9-DoF)
-algorithm:
-  mdn_rnn:
-    action_size: 9
 
 # Logger Configs
 tensor_board_logger:
   save_dir: "./experiments"
-  name: "world_models"
+  name: "wm"
   version: null
 
 # Export model
