@@ -1,15 +1,14 @@
 from types import SimpleNamespace
 
-import lightning as L
 import numpy as np
 import onnx
 import pytest
 import torch
 import torch.nn as nn
 from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
+from lightning.fabric import Fabric
 from onnx import TensorProto, helper
 from safetensors.torch import save_model
-from torch.utils.data import DataLoader, TensorDataset
 
 from wiskers.data.buffer import RolloutBuffer
 from wiskers.envs.inverted_pendulum.policies import InvertedPendulumNeuralPolicy
@@ -17,42 +16,27 @@ from wiskers.pipeline.backends import CheckpointInference, ONNXInference, SafeTe
 from wiskers.pipeline.play import PlayCLI
 
 
-class _DummyLightningModule(L.LightningModule):
-    def __init__(self, in_features: int = 4, out_features: int = 2) -> None:
-        super().__init__()
-        self.save_hyperparameters()
-        self.linear = nn.Linear(in_features, out_features)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.linear(x)
-
-    def training_step(self, batch: tuple[torch.Tensor, ...], batch_idx: int) -> torch.Tensor:
-        return self.forward(batch[0]).pow(2).mean()
-
-    def configure_optimizers(self) -> torch.optim.Optimizer:
-        return torch.optim.SGD(self.parameters(), lr=1e-2)
-
-
-def test_checkpoint_inference_loads_eval_lightning_module(tmp_path):
-    model = _DummyLightningModule()
-    loader = DataLoader(TensorDataset(torch.randn(2, 4)), batch_size=2)
-    trainer = L.Trainer(logger=False, enable_checkpointing=False, max_steps=1, enable_model_summary=False)
-    trainer.fit(model, train_dataloaders=loader)
-
+def test_checkpoint_inference_loads_eval_module(tmp_path):
+    torch.manual_seed(0)
+    source = nn.Linear(4, 2)
     ckpt_path = tmp_path / "model.ckpt"
-    trainer.save_checkpoint(str(ckpt_path))
+    Fabric(accelerator="cpu").save(str(ckpt_path), {"model": source})
 
-    backend = CheckpointInference(model_class=_DummyLightningModule)
+    target = nn.Linear(4, 2)
+    backend = CheckpointInference(model=target)
     loaded = backend.load(str(ckpt_path))
 
     assert backend.ext == "ckpt"
-    assert isinstance(loaded, _DummyLightningModule)
+    assert loaded is target
     assert not loaded.training
 
-    model.eval()
+    source.eval()
     x = torch.randn(3, 4)
     with torch.inference_mode():
-        assert torch.equal(loaded(x), model(x))
+        assert torch.equal(loaded(x), source(x))
+
+    with pytest.raises(KeyError, match="missing expected key 'missing'"):
+        CheckpointInference(model=target, state_key="missing").load(str(ckpt_path))
 
 
 def test_safetensor_inference_loads_eval_module(tmp_path):

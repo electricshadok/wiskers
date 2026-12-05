@@ -1,8 +1,8 @@
 import argparse
 from typing import Any
 
-import lightning as L
 from hydra.utils import instantiate
+from lightning.fabric import seed_everything
 
 from wiskers.controllers.protocol import Controller
 from wiskers.data.buffer import RolloutBuffer
@@ -30,7 +30,7 @@ class PlayCLI:
         overrides: list[str] | None = None,
     ) -> None:
         self.config = load_config(config_name, config_path=config_path, overrides=overrides)
-        L.seed_everything(seed=self.config.seed, workers=True)
+        seed_everything(seed=self.config.seed, workers=True)
         self.backend: InferenceBackend = instantiate(self.config.backend, _convert_="all")
 
     def load_model(self, checkpoint_path: str | None = None) -> Any:

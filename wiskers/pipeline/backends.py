@@ -1,7 +1,7 @@
 """
 Model-agnostic inference backends for loading serialized artifacts:
 
-- PyTorch Lightning Checkpoints (``.ckpt``)
+- Lightning Fabric Checkpoints (``.ckpt``)
 - SafeTensors serialized models (``.safetensors``)
 - ONNX Runtime graphs (``.onnx``)
 """
@@ -9,7 +9,7 @@ Model-agnostic inference backends for loading serialized artifacts:
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, Sequence
 
-import lightning as L
+import torch
 import torch.nn as nn
 from safetensors.torch import load_model
 
@@ -30,19 +30,22 @@ class InferenceBackend(ABC):
 
 
 class CheckpointInference(InferenceBackend):
-    """Load a trained PyTorch Lightning module checkpoint (``.ckpt``) in eval mode."""
+    """Load a Lightning Fabric checkpoint (``.ckpt``) into a PyTorch ``nn.Module`` in eval mode."""
 
     ext = "ckpt"
 
-    def __init__(self, model_class: type[L.LightningModule], **load_kwargs: Any) -> None:
-        self.model_class = model_class
-        self.load_kwargs = load_kwargs
+    def __init__(self, model: nn.Module, state_key: str = "model") -> None:
+        self.model = model
+        self.state_key = state_key
 
-    def load(self, filepath: str) -> L.LightningModule:
-        model = self.model_class.load_from_checkpoint(filepath, **self.load_kwargs)
-        model.eval()
+    def load(self, filepath: str) -> nn.Module:
+        checkpoint = torch.load(filepath, map_location="cpu", weights_only=False)
+        if not isinstance(checkpoint, dict) or self.state_key not in checkpoint:
+            raise KeyError(f"Checkpoint '{filepath}' is missing expected key '{self.state_key}'.")
+        self.model.load_state_dict(checkpoint[self.state_key])
+        self.model.eval()
         print(f"Loaded checkpoint from {filepath}")
-        return model
+        return self.model
 
 
 class SafeTensorInference(InferenceBackend):

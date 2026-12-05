@@ -1,8 +1,8 @@
 import argparse
 from typing import Any
 
-import lightning as L
 from hydra.utils import instantiate
+from lightning.fabric import seed_everything
 
 from wiskers.pipeline.config import load_config
 
@@ -40,36 +40,40 @@ class InspectDatasetCLI:
     def __init__(self, config_name: str, config_path: str = "./configs") -> None:
         self.config = load_config(config_name, config_path=config_path)
 
-        L.seed_everything(seed=self.config.seed, workers=True)
+        seed_everything(seed=self.config.seed, workers=True)
 
         self.datamodule = instantiate(self.config.data_module, _convert_="all")
 
     def run(self):
-        self.datamodule.prepare_data()
-        self.datamodule.setup("fit")
-        self.datamodule.setup("test")
-        self.datamodule.setup("predict")
+        try:
+            self.datamodule.setup("fit")
+            self.datamodule.setup("test")
+            self.datamodule.setup("predict")
 
-        loaders = []
-        for name, method_name in [
-            ("Train", "train_dataloader"),
-            ("Val", "val_dataloader"),
-            ("Test", "test_dataloader"),
-        ]:
-            try:
-                method = getattr(self.datamodule, method_name)
-                loaders.append((name, method()))
-            except Exception:
-                continue
+            loaders = []
+            for name, method_name in [
+                ("Train", "train_dataloader"),
+                ("Val", "val_dataloader"),
+                ("Test", "test_dataloader"),
+            ]:
+                try:
+                    method = getattr(self.datamodule, method_name)
+                    loaders.append((name, method()))
+                except Exception:
+                    continue
 
-        # Print dataset lengths and batch info
-        for name, loader in loaders:
-            ds = getattr(loader, "dataset", None)
-            if ds is not None and hasattr(ds, "__len__"):
-                print(f"{name} dataset length: {len(ds)}")
-            batch = next(iter(loader))
-            print(f"{name} batch description:")
-            describe_element(batch, indent=2)
+            # Print dataset lengths and batch info
+            for name, loader in loaders:
+                ds = getattr(loader, "dataset", None)
+                if ds is not None and hasattr(ds, "__len__"):
+                    print(f"{name} dataset length: {len(ds)}")
+                batch = next(iter(loader))
+                print(f"{name} batch description:")
+                describe_element(batch, indent=2)
+        finally:
+            collector = getattr(self.datamodule, "collector", None)
+            if collector is not None:
+                collector.close()
 
 
 if __name__ == "__main__":
