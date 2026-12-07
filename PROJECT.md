@@ -24,11 +24,11 @@ flowchart TD
         Sampler["UniformChunkSampler\n(Temporal Slices of Length T)"]
         Transform["EpisodeToTensor\n(Normalize, Reshape to B x T x C x H x W)"]
         Dataset["TrajectoryDataset\n(Torch Dataset)"]
-        DataModule["TrajectoryDataModule\n(Lightning DataModule)"]
+        DataModule["TrajectoryDataModule\n(PyTorch DataModule)"]
     end
 
     subgraph World Model & Training ["Model & Imagination Loop"]
-        WM["World Model (LightningModule)\n(e.g., WorldModels, PlaNet, DIAMOND)"]
+        WM["World Model (nn.Module + Fabric)\n(e.g., WorldModels, PlaNet, DIAMOND)"]
         Perception["Vision / Perception (V)\n(CNN, VAE, ViT)"]
         Dynamics["Memory / Dynamics (M)\n(MDN-RNN, RSSM, Diffusion UNet)"]
         Controller["Policy / Controller (C)\n(Linear Controller, Actor-Critic)"]
@@ -110,10 +110,10 @@ flowchart TD
   - Applies spatial resizing and channel conversions (Grayscale $\leftrightarrow$ RGB).
 
 ### 2.7 DataModule (`wiskers.data.datamodule`)
-- **Role**: PyTorch Lightning integration binding the ReplayBuffer, Sampler, Transform, and PyTorch DataLoaders.
+- **Role**: PyTorch data module binding the ReplayBuffer, Sampler, Transform, and PyTorch DataLoaders.
 - **Key Abstraction — `TrajectoryDataModule`**:
   - Self-contained: automatically triggers `collector.collect()` to seed the buffer during `setup()` if empty.
-  - Produces batched PyTorch tensors for Lightning training:
+  - Produces batched PyTorch tensors for Fabric training:
     ```python
     batch = {
         "obs": torch.Tensor,        # [B, T + 1, C, H, W]
@@ -126,7 +126,7 @@ flowchart TD
     ```
 
 ### 2.8 World Models & Algorithms (`wiskers.nn.wm.*` & `wiskers.algorithms.*`)
-- **Role**: PyTorch Lightning training algorithms coordinating perception, memory dynamics, and training loops.
+- **Role**: Lightning Fabric training algorithms coordinating perception, memory dynamics, and explicit training loops.
 - **Sub-components**:
   - **Vision / Perception ($V$)**: Encoders mapping high-dimensional observations $o_t$ to compact latents $z_t$, and decoders reconstructing $\hat{o}_t$ from $z_t$.
   - **Memory / Dynamics ($M$)**: Autoregressive or generative models predicting future latents $z_{t+1}$ conditioned on previous history $(z_{\le t}, a_{\le t})$.
@@ -142,7 +142,7 @@ To guarantee maximum modularity, configurations are decomposed into three indepe
 configs/
 ├── dataset/      # Defines Env, Policy, Collector, Buffer, Sampler, Transform
 ├── algorithm/    # Defines Training Algorithms & Neural Architectures (Vision, Dynamics, Controller)
-└── training/     # Composes Dataset + Algorithm, adding Trainer & Logger options
+└── training/     # Composes Dataset + Algorithm, adding Fabric & Logger options
 ```
 
 A training config simply references a dataset and an algorithm using Hydra `defaults:` and overrides only task-specific parameters:
@@ -155,10 +155,15 @@ defaults:
   - _self_
 
 tensor_board_logger:
-  save_dir: "./experiments"
+  root_dir: "./experiments"
   name: "wm"
 
-trainer:
+fabric:
+  accelerator: "auto"
+  devices: 1
+  precision: "32-true"
+
+training:
   max_epochs: 100
   log_every_n_steps: 10
 ```
@@ -235,7 +240,7 @@ Past Context (o_{t-L:t}, a_{t-L:t})
 
 #### Integration in Wiskers:
 - Reuses the exact same `ReplayBuffer` and `TrajectoryDataModule`.
-- The top-level `DIAMOND(L.LightningModule)` unrolls imagined trajectories for horizon $H=15$, computing generalized advantage estimation (GAE) and $\lambda$-returns directly in imagination.
+- The top-level `DIAMOND(nn.Module)` unrolls imagined trajectories for horizon $H=15$, computing generalized advantage estimation (GAE) and $\lambda$-returns directly in imagination with Lightning Fabric.
 
 ---
 

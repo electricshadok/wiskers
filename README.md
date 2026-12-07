@@ -2,12 +2,12 @@
 
 ![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.13-ee4c2c.svg)
-![Lightning](https://img.shields.io/badge/Lightning-2.4%2B-792ee5.svg)
+![Lightning Fabric](https://img.shields.io/badge/Lightning_Fabric-2.4%2B-792ee5.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
 ![Wiskers Logo](https://raw.githubusercontent.com/electricshadok/wiskers/refs/heads/main/docs/wiskers_logo.png)
 
-Wiskers is a modular PyTorch framework to build, train, and play world models and policies in simulation. It decouples Torch-first environments, trajectory collection, replay buffers, neural blocks, and Lightning training algorithms so you can iterate cleanly from imagination to simulated execution.
+Wiskers is a modular PyTorch framework to build, train, and play world models and policies in simulation. It decouples Torch-first environments, trajectory collection, replay buffers, neural blocks, and Lightning Fabric training algorithms so you can iterate cleanly from imagination to simulated execution.
 
 > For the full architecture, component breakdown, and paper walkthroughs, see [PROJECT.md](PROJECT.md).
 
@@ -27,7 +27,7 @@ Wiskers is a modular PyTorch framework to build, train, and play world models an
 Wiskers composes environments, collectors, buffers, and neural models via Hydra config groups:
 
 - **`configs/dataset/`**: Environment adapters, rollout policies, collectors, replay buffers, and chunk samplers.
-- **`configs/algorithm/`**: Lightning training algorithms assembling pure-PyTorch blocks (`wiskers/nn/`).
+- **`configs/algorithm/`**: Fabric training algorithms assembling pure-PyTorch blocks (`wiskers/nn/`).
 - **`configs/training/`**: Experiment entrypoints composing a dataset and algorithm group in `defaults:`:
 
 ```yaml
@@ -43,7 +43,7 @@ wiskers/
 ├── controllers/ # Controller protocol, base policies, and MPC planners
 ├── data/        # Episode TensorDicts, buffers, samplers, Collector, DataModule
 ├── nn/          # Pure PyTorch blocks, losses, quantizers, WM components
-├── algorithms/  # PyTorch Lightning training algorithms (WorldModels, PPO)
+├── algorithms/  # Lightning Fabric training algorithms (WorldModels, PPO)
 └── pipeline/    # Hydra config loader, entrypoints (train, play, inspect_dataset), backends
 ```
 
@@ -96,8 +96,8 @@ Override config groups or nested hyperparameters directly from the command line:
 # Swap dataset group (e.g., train World Models on Breakout)
 uv run python wiskers/pipeline/train.py --config training/wm_car_racing dataset=breakout
 
-# Override trainer or algorithm parameters
-uv run python wiskers/pipeline/train.py --config training/wm_car_racing trainer.max_epochs=20 algorithm.mdn_rnn.latent_size=64
+# Override training or algorithm parameters
+uv run python wiskers/pipeline/train.py --config training/wm_car_racing training.max_epochs=20 algorithm.mdn_rnn.latent_size=64
 ```
 
 ## Play

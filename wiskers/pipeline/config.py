@@ -83,7 +83,7 @@ def load_config(
         config_name (str): Configuration name (e.g. 'training/wm_car_racing')
                            or path to YAML file.
         config_path (str): Root directory for configs (default: 'configs').
-        overrides (Optional[List[str]]): CLI overrides (e.g. ['dataset=breakout', 'trainer.max_epochs=10']).
+        overrides (Optional[List[str]]): CLI overrides (e.g. ['dataset=breakout', 'training.max_epochs=10']).
 
     Returns:
         DictConfig: Merged OmegaConf configuration.
@@ -94,7 +94,7 @@ def load_config(
     except Exception as e:
         raise RuntimeError(f"Error reading config file '{config_file}': {e}")
 
-    # Parse overrides into group overrides (e.g. dataset=breakout) vs dotlist (e.g. trainer.max_epochs=10)
+    # Parse overrides into group overrides (e.g. dataset=breakout) vs dotlist (e.g. training.max_epochs=10)
     group_overrides: dict[str, str] = {}
     dotlist_overrides: list[str] = []
 

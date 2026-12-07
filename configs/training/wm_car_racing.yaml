@@ -6,21 +6,29 @@ defaults:
 
 # Logger Configs
 tensor_board_logger:
-  save_dir: "./experiments"
+  root_dir: "./experiments"
   name: "wm"
   version: null
 
 # Export model
-export_onnx: False
 export_safetensors: False
 
-# Training Configs
-earlystopping: False
+# Lightning Fabric Config
+fabric:
+  accelerator: "auto"
+  devices: 1
+  precision: "32-true"
 
-# lightning.Trainer Config
-trainer:
-  limit_train_batches: 1.0
-  limit_test_batches: 1.0
-  limit_val_batches: 1.0
+# Training Loop Config
+training:
   max_epochs: 100
+  limit_train_batches: 100
+  limit_val_batches: 20
+  limit_test_batches: 20
   log_every_n_steps: 10
+  checkpoint_monitor: "val_loss"
+  checkpoint_mode: "min"
+  early_stopping: false
+  early_stopping_patience: 5
+  early_stopping_min_delta: 0.0
+  profile: false

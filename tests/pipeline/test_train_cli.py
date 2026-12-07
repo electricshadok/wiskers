@@ -1,18 +1,19 @@
 import os
 import pathlib
 import tempfile
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
 from hydra.utils import instantiate
+from lightning.fabric import Fabric
 from safetensors.torch import load_file
 
 from wiskers.algorithms.ppo import PPO
 from wiskers.data.buffer import RolloutBuffer
 from wiskers.data.sampler import SamplerWithoutReplacement
+from wiskers.pipeline.callbacks import BestCheckpointer
 from wiskers.pipeline.config import load_config
-from wiskers.pipeline.train import TrainCLI, TrainPipelineCLI
+from wiskers.pipeline.train import TrainCLI
 
 
 def test_load_config_defaults_inheritance():
@@ -56,10 +57,10 @@ data_module:
 def test_load_config_cli_overrides():
     cfg = load_config(
         "training/wm_car_racing",
-        overrides=["dataset=breakout", "trainer.max_epochs=42", "data_module.buffer.sampler.num_steps=32"],
+        overrides=["dataset=breakout", "training.max_epochs=42", "data_module.buffer.sampler.num_steps=32"],
     )
     assert cfg.data_module.collector.env._target_ == "wiskers.envs.breakout.env.BreakoutEnv"
-    assert cfg.trainer.max_epochs == 42
+    assert cfg.training.max_epochs == 42
     assert cfg.data_module.buffer.sampler.num_steps == 32
     assert cfg.data_module.collector.min_steps == 32
 
@@ -67,29 +68,42 @@ def test_load_config_cli_overrides():
 def test_train_cli_fast_dev_run_does_not_create_pipeline_folders():
     with tempfile.TemporaryDirectory() as tmpdir:
         cli = TrainCLI("training/wm_car_racing")
-        cli.config.tensor_board_logger.save_dir = tmpdir
+        cli.config.tensor_board_logger.root_dir = tmpdir
+        cli.config.fabric.accelerator = "cpu"
 
-        with patch("lightning.Trainer.fit"):
-            cli.run(fast_dev_run=True)
+        with patch.object(cli.model, "fit", return_value={}) as mock_fit:
+            fabric = cli.run(fast_dev_run=True)
+            assert isinstance(fabric, Fabric)
+            mock_fit.assert_called_once()
+            _, kwargs = mock_fit.call_args
+            assert kwargs["max_epochs"] == 1
+            assert kwargs["limit_train_batches"] == 1
+            assert kwargs["limit_val_batches"] == 1
             # TrainCLI has no loggers or checkpoints
             assert os.listdir(tmpdir) == []
 
 
 def test_train_pipeline_cli_creates_folders_and_runs_pipeline():
     with tempfile.TemporaryDirectory() as tmpdir:
-        cli = TrainPipelineCLI("training/wm_car_racing")
-        cli.config.tensor_board_logger.save_dir = tmpdir
+        cli = TrainCLI("training/wm_car_racing")
+        cli.config.tensor_board_logger.root_dir = tmpdir
+        cli.config.fabric.accelerator = "cpu"
 
         # Nothing should be created before run()
         assert cli.logger is None
-        assert cli.checkpoint_callback is None
+        assert cli.checkpointer is None
         assert os.listdir(tmpdir) == []
 
         # Running with quick_run=True sets up pipeline and directories
-        with patch("lightning.Trainer.fit"), patch("lightning.Trainer.test"):
+        with (
+            patch.object(cli.model, "fit", return_value={}) as mock_fit,
+            patch.object(cli.model, "evaluate", return_value={}) as mock_eval,
+        ):
             cli.run(quick_run=True)
+            mock_fit.assert_called_once()
+            mock_eval.assert_called_once()
             assert cli.logger is not None
-            assert cli.checkpoint_callback is not None
+            assert cli.checkpointer is not None
             checkpoint_dir = os.path.join(cli.logger.log_dir, "checkpoints")
             assert os.path.exists(checkpoint_dir)
 
@@ -121,20 +135,20 @@ def test_load_config_with_custom_config_path():
 
 
 def test_train_pipeline_export_models_reloads_best_checkpoint(tmp_path):
-    cli = TrainPipelineCLI("training/wm_car_racing")
+    cli = TrainCLI("training/wm_car_racing")
     try:
         best_ckpt_path = tmp_path / "best.ckpt"
         best_state = {k: v.clone() for k, v in cli.model.state_dict().items()}
-        torch.save({"state_dict": best_state}, best_ckpt_path)
+        Fabric(accelerator="cpu").save(str(best_ckpt_path), {"model": best_state})
 
         # Simulate worse last-epoch weights remaining in cli.model after fit()
         with torch.no_grad():
             for param in cli.model.parameters():
                 param.fill_(99.0)
 
-        cli.config.export_onnx = False
         cli.config.export_safetensors = True
-        cli.checkpoint_callback = SimpleNamespace(best_model_path=str(best_ckpt_path))
+        cli.checkpointer = BestCheckpointer(str(tmp_path))
+        cli.checkpointer.best_model_path = str(best_ckpt_path)
         cli._export_models()
 
         st_path = pathlib.Path(best_ckpt_path).with_suffix(".safetensors")

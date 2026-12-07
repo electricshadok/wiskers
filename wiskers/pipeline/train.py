@@ -2,26 +2,45 @@ import argparse
 import os
 import pathlib
 import shutil
+from contextlib import nullcontext
+from typing import Any
 
-import lightning as L
 import torch
 from hydra.utils import instantiate
-from lightning.pytorch.callbacks import ModelCheckpoint
-from lightning.pytorch.callbacks.early_stopping import EarlyStopping
-from lightning.pytorch.loggers import TensorBoardLogger
-from lightning.pytorch.profilers import PyTorchProfiler
+from lightning.fabric import Fabric, seed_everything
+from lightning.fabric.loggers import TensorBoardLogger
 from omegaconf import OmegaConf
 from safetensors.torch import save_model
+from torch.profiler import ProfilerActivity
 
+from wiskers.pipeline.callbacks import BestCheckpointer, EarlyStopper
 from wiskers.pipeline.config import load_config
+
+
+def _build_profiler(enabled: bool, fabric: Fabric, log_dir: str) -> Any:
+    """Return an active ``torch.profiler.profile`` or a ``nullcontext`` when disabled."""
+    if not enabled:
+        return nullcontext()
+
+    activities = [ProfilerActivity.CPU]
+    if fabric.device.type == "cuda":
+        activities.append(ProfilerActivity.CUDA)
+
+    return torch.profiler.profile(
+        activities=activities,
+        schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=1),
+        on_trace_ready=torch.profiler.tensorboard_trace_handler(log_dir),
+        record_shapes=True,
+    )
 
 
 class TrainCLI:
     """
-    Lightweight interface for training a PyTorch Lightning model.
+    Training pipeline CLI powered by Lightning Fabric.
 
-    Executes model and datamodule fit without experiment pipeline overhead
-    (no loggers, callbacks, profiler, testing, or artifact export).
+    Supports lightweight ``fast_dev_run`` sanity checks (no logging, checkpointing,
+    evaluation, or export) as well as full experiment runs with TensorBoard logging,
+    best checkpointing, early stopping, opt-in profiling, evaluation, and safetensors export.
 
     Args:
         config_name (str): Configuration name (e.g. 'training/wm_car_racing') or path.
@@ -36,68 +55,27 @@ class TrainCLI:
         overrides: list[str] | None = None,
     ) -> None:
         self.config = load_config(config_name, config_path=config_path, overrides=overrides)
-        L.seed_everything(seed=self.config.seed, workers=True)
+        seed_everything(seed=self.config.seed, workers=True)
 
         self.model = instantiate(self.config.algorithm, _convert_="all")
         self.datamodule = instantiate(self.config.data_module, _convert_="all")
+        self.logger: TensorBoardLogger | None = None
+        self.checkpointer: BestCheckpointer | None = None
+        self.early_stopper: EarlyStopper | None = None
 
     def _close_collector(self) -> None:
         collector = getattr(self.datamodule, "collector", None)
         if collector is not None:
             collector.close()
 
-    def run(self, fast_dev_run: bool = True) -> L.Trainer:
-        """
-        Runs model training fit without pipeline overhead.
+    def _build_fabric(self, loggers: Any = None) -> Fabric:
+        fabric_args = dict(self.config.get("fabric", {}))
+        fabric = Fabric(loggers=loggers, **fabric_args)
+        fabric.launch()
+        return fabric
 
-        Args:
-            fast_dev_run (bool): If True, runs a single batch sanity check.
-
-        Returns:
-            L.Trainer: The PyTorch Lightning trainer instance.
-        """
-        trainer_args = dict(self.config.trainer)
-        trainer = L.Trainer(
-            logger=False,
-            enable_checkpointing=False,
-            callbacks=[],
-            profiler=None,
-            fast_dev_run=fast_dev_run,
-            **trainer_args,
-        )
-        try:
-            trainer.fit(model=self.model, datamodule=self.datamodule)
-        finally:
-            self._close_collector()
-        return trainer
-
-
-class TrainPipelineCLI(TrainCLI):
-    """
-    Full-featured experiment training pipeline.
-
-    Extends TrainCLI with experiment logging, checkpoints, early stopping,
-    profiling, testing, and model export (ONNX, safetensors).
-
-    Args:
-        config_name (str): Configuration name (e.g. 'training/wm_car_racing') or path.
-        config_path (str): Root configuration directory (default: 'configs').
-        overrides (Optional[List[str]]): CLI configuration overrides.
-    """
-
-    def __init__(
-        self,
-        config_name: str,
-        config_path: str = "./configs",
-        overrides: list[str] | None = None,
-    ) -> None:
-        super().__init__(config_name, config_path=config_path, overrides=overrides)
-        self.logger = None
-        self.checkpoint_callback = None
-        self.callbacks = []
-
-    def _setup_logging_and_callbacks(self) -> None:
-        """Sets up the logger and callbacks for training."""
+    def _setup_logging_and_checkpointing(self) -> None:
+        """Set up TensorBoard logger, config snapshot, checkpointer, and early stopper."""
         if self.logger is not None:
             return
 
@@ -109,81 +87,106 @@ class TrainPipelineCLI(TrainCLI):
         OmegaConf.save(self.config, config_save_path)
 
         checkpoint_dir = os.path.join(self.logger.log_dir, "checkpoints")
-
         if os.path.exists(checkpoint_dir):
             shutil.rmtree(checkpoint_dir)
         os.makedirs(checkpoint_dir)
 
-        self.checkpoint_callback = ModelCheckpoint(
-            save_top_k=1,
-            monitor="val_loss",
-            dirpath=checkpoint_dir,
-            filename="best-{epoch:02d}-{val_loss:.2f}",
-        )
+        training_cfg = self.config.training
+        monitor = str(training_cfg.get("checkpoint_monitor", "val_loss"))
+        mode = str(training_cfg.get("checkpoint_mode", "min"))
+        self.checkpointer = BestCheckpointer(dirpath=checkpoint_dir, monitor=monitor, mode=mode)
 
-        self.callbacks = [self.checkpoint_callback]
-        if self.config.earlystopping:
-            self.callbacks.append(EarlyStopping(monitor="val_loss", min_delta=0.0, patience=5))
+        if training_cfg.get("early_stopping", False):
+            self.early_stopper = EarlyStopper(
+                monitor=monitor,
+                mode=mode,
+                patience=int(training_cfg.get("early_stopping_patience", 5)),
+                min_delta=float(training_cfg.get("early_stopping_min_delta", 0.0)),
+            )
 
     def _export_models(self) -> None:
-        """Exports best model checkpoints to ONNX and safetensors if configured."""
-        if not (self.config.export_onnx or self.config.export_safetensors):
+        """Exports best model checkpoint to safetensors if configured."""
+        if not self.config.export_safetensors:
             return
-        assert self.checkpoint_callback is not None
-        best_model_path = self.checkpoint_callback.best_model_path
+        assert self.checkpointer is not None
+        best_model_path = self.checkpointer.best_model_path
         if not best_model_path:
             return
 
         best_ckpt = torch.load(best_model_path, map_location="cpu", weights_only=False)
-        self.model.load_state_dict(best_ckpt["state_dict"])
+        self.model.load_state_dict(best_ckpt["model"])
 
-        if self.config.export_onnx:
-            onnx_path = pathlib.Path(best_model_path).with_suffix(".onnx")
-            self.model.to_onnx(onnx_path, export_params=True)
-            print(f"Saved {onnx_path}")
+        st_path = pathlib.Path(best_model_path).with_suffix(".safetensors")
+        save_model(self.model, str(st_path))
+        print(f"Saved {st_path}")
 
-        if self.config.export_safetensors:
-            st_path = pathlib.Path(best_model_path).with_suffix(".safetensors")
-            save_model(self.model, st_path)
-            print(f"Saved {st_path}")
-
-    def run(self, quick_run: bool = False) -> L.Trainer:
+    def run(self, fast_dev_run: bool = False, quick_run: bool = False) -> Fabric:
         """
-        Runs the full training pipeline: fit, test, and artifact export.
+        Runs training (and optional evaluation/export when ``fast_dev_run=False``).
 
         Args:
-            quick_run (bool): If True, runs a few quick batches/epochs with testing and export.
+            fast_dev_run (bool): If True, runs a single-epoch, single-batch sanity check without pipeline overhead.
+            quick_run (bool): If True, runs a short training + eval pass with logging and export.
 
         Returns:
-            L.Trainer: The PyTorch Lightning trainer instance.
+            Fabric: The Lightning Fabric instance.
         """
-        self._setup_logging_and_callbacks()
-        trainer_args = dict(self.config.trainer)
+        if fast_dev_run:
+            fabric = self._build_fabric(loggers=None)
+            try:
+                self.model.fit(
+                    fabric,
+                    self.datamodule,
+                    max_epochs=1,
+                    limit_train_batches=1,
+                    limit_val_batches=1,
+                    log_every_n_steps=1,
+                )
+            finally:
+                self._close_collector()
+            return fabric
 
-        if quick_run:
-            trainer_args.update(
-                {
-                    "max_epochs": 1,
-                    "limit_train_batches": 10,
-                    "limit_val_batches": 5,
-                    "limit_test_batches": 5,
-                }
-            )
+        self._setup_logging_and_checkpointing()
+        assert self.logger is not None
+        assert self.checkpointer is not None
 
-        trainer = L.Trainer(
-            logger=self.logger,
-            callbacks=self.callbacks,
-            profiler=PyTorchProfiler(),
-            fast_dev_run=False,
-            **trainer_args,
-        )
+        fabric = self._build_fabric(loggers=[self.logger])
+        training_cfg = self.config.training
+
+        max_epochs = 1 if quick_run else int(training_cfg.max_epochs)
+        limit_train = 10 if quick_run else training_cfg.limit_train_batches
+        limit_val = 5 if quick_run else training_cfg.limit_val_batches
+        limit_test = 5 if quick_run else training_cfg.limit_test_batches
+        log_every = int(training_cfg.log_every_n_steps)
+        profile_enabled = bool(training_cfg.get("profile", False))
+
+        def on_epoch_end(epoch: int, metrics: dict[str, float], state: dict[str, Any]) -> bool:
+            assert self.checkpointer is not None
+            self.checkpointer.step(fabric, epoch, metrics, state)
+            if self.early_stopper is not None:
+                return self.early_stopper.step(metrics)
+            return False
+
         try:
-            trainer.fit(model=self.model, datamodule=self.datamodule)
-            trainer.test(datamodule=self.datamodule)
+            with _build_profiler(profile_enabled, fabric, self.logger.log_dir) as prof:
+                on_step_end = (lambda _step: prof.step()) if prof is not None else None
+                self.model.fit(
+                    fabric,
+                    self.datamodule,
+                    max_epochs=max_epochs,
+                    limit_train_batches=limit_train,
+                    limit_val_batches=limit_val,
+                    log_every_n_steps=log_every,
+                    on_epoch_end=on_epoch_end,
+                    on_step_end=on_step_end,
+                )
+            evaluate_fn = getattr(self.model, "evaluate", None)
+            if callable(evaluate_fn):
+                evaluate_fn(fabric, self.datamodule, limit_test_batches=limit_test)
             self._export_models()
         finally:
             self._close_collector()
-        return trainer
+        return fabric
 
 
 if __name__ == "__main__":
@@ -208,13 +211,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--quick_run",
         action="store_true",
-        help="Run a short real training with pipeline + test + export",
+        help="Run a short real training with pipeline + eval + export",
     )
     args, extra_args = parser.parse_known_args()
 
-    if args.fast_dev_run:
-        cmd = TrainCLI(args.config, config_path=args.config_path, overrides=extra_args)
-        cmd.run(fast_dev_run=True)
-    else:
-        cmd = TrainPipelineCLI(args.config, config_path=args.config_path, overrides=extra_args)
-        cmd.run(quick_run=args.quick_run)
+    cmd = TrainCLI(args.config, config_path=args.config_path, overrides=extra_args)
+    cmd.run(fast_dev_run=args.fast_dev_run, quick_run=args.quick_run)
