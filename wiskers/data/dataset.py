@@ -6,7 +6,7 @@ DataLoader. Each iteration yields one Episode chunk of length num_steps.
 
 For stateless with-replacement samplers (``UniformChunkSampler``,
 ``RecencyWeightedSampler``), the dataset streams samples indefinitely — control
-epoch length via Trainer ``max_steps`` or ``limit_train_batches``. For finite
+epoch length in the training loop (e.g. step or batch limits). For finite
 samplers (``SamplerWithoutReplacement``), iteration ends cleanly via
 ``StopIteration`` after a single pass over the buffer.
 

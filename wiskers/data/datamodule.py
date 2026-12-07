@@ -1,16 +1,15 @@
 """
-PyTorch Lightning DataModule for trajectory-based training.
+PyTorch data module for trajectory-based training.
 
-Owns the Buffer and the TrajectoryDataset. Does NOT interact with the
-environment — episode collection is the caller's responsibility (typically
-done via a Lightning Callback after each epoch).
+Owns the Collector, Buffer, and TrajectoryDataset. Provides DataLoaders
+for training/evaluation while keeping rollout collection explicit in the
+caller or training loop.
 
 Usage:
 
     sampler = UniformChunkSampler(num_steps=50)
     buffer = ReplayBuffer(capacity_episodes=1000, sampler=sampler)
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
-    # ... populate buffer with seed episodes ...
 
     dm = TrajectoryDataModule(
         collector=collector,
@@ -18,16 +17,15 @@ Usage:
         transform=transform,
         batch_size=32,
     )
-    trainer = Trainer(...)
-    trainer.fit(model, datamodule=dm)
+    dm.setup()
+    loader = dm.train_dataloader()
 
-    # After each epoch, add new episodes via a Callback:
+    # Add new episodes explicitly during online training:
     #   dm.buffer.add(new_episode)
 """
 
 from typing import Any
 
-import lightning as L
 import torch
 from torch.utils.data import DataLoader
 
@@ -42,13 +40,13 @@ def _collate_batch(samples: list[dict[str, Any]]) -> dict[str, Any]:
     return {key: torch.stack([s[key] for s in samples]) for key in samples[0]}
 
 
-class TrajectoryDataModule(L.LightningDataModule):
+class TrajectoryDataModule:
     """
-    LightningDataModule that serves trajectory chunks from a Buffer.
+    Data module that serves trajectory chunks from a Buffer.
 
     Accepts a Collector to seed the Buffer during `setup()` if the buffer
-    is empty, and allows online rollout callbacks to push new episodes dynamically
-    during training.
+    is empty, and supports online rollout collection pushing new episodes
+    dynamically during training.
 
     Args:
         collector (Collector): Collector to seed the buffer during setup().
@@ -66,7 +64,6 @@ class TrajectoryDataModule(L.LightningDataModule):
         batch_size: int = 32,
         num_workers: int = 0,
     ) -> None:
-        super().__init__()
         if buffer.sampler is None:
             raise ValueError("TrajectoryDataModule requires buffer.sampler to be configured.")
         if buffer.sampler.num_steps > collector.max_steps:
