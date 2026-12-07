@@ -1,10 +1,15 @@
-import lightning as L
+from typing import Any
+
+import torch.nn as nn
+from lightning.fabric import Fabric
 from torch.optim import Adam
 
+from wiskers.data.datamodule import TrajectoryDataModule
 
-class PPO(L.LightningModule):
+
+class PPO(nn.Module):
     """
-    Lightning module for PPO (Schulman et al., 2017).
+    PPO algorithm module (Schulman et al., 2017).
     "Proximal Policy Optimization Algorithms"
     https://arxiv.org/abs/1707.06347
 
@@ -24,9 +29,11 @@ class PPO(L.LightningModule):
         learning_rate: float = 3e-4,
     ) -> None:
         super().__init__()
-        self.save_hyperparameters()
 
         self.learning_rate = learning_rate
 
-    def configure_optimizers(self):
+    def configure_optimizers(self) -> Adam:
         return Adam(self.parameters(), lr=self.learning_rate)
+
+    def fit(self, fabric: Fabric, datamodule: TrajectoryDataModule, **kwargs: Any) -> dict[str, float]:
+        raise NotImplementedError("PPO training loop is not implemented yet.")
