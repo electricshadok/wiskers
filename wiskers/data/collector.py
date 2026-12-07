@@ -2,6 +2,8 @@
 Modular rollout collector for trajectory-based RL and world models.
 """
 
+import time
+
 import torch
 from tensordict import TensorDict
 
@@ -123,7 +125,9 @@ class Collector:
         total_steps = 0
 
         while collected < self.num_episodes:
+            t0 = time.perf_counter()
             episode = self.collect_one_episode(episode_idx=self._episode_idx)
+            elapsed = time.perf_counter() - t0
             self._episode_idx += 1
             if len(episode) < self.min_steps:
                 continue
@@ -133,10 +137,12 @@ class Collector:
             total_steps += len(episode)
 
             if self.verbose:
+                fps = len(episode) / elapsed if elapsed > 0 else 0.0
                 print(
                     f"[Collector] episode {collected}/{self.num_episodes} | "
                     f"T={len(episode)} steps | "
                     f"reward={episode.reward.sum().item():.1f} | "
+                    f"fps={fps:.1f} | "
                     f"buffer={buffer}"
                 )
 

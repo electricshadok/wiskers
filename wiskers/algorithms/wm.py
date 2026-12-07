@@ -140,6 +140,11 @@ class WorldModels(nn.Module):
         train_loader: Iterable[Any] = fabric.setup_dataloaders(datamodule.train_dataloader())
         val_loader: Iterable[Any] = fabric.setup_dataloaders(datamodule.val_dataloader())
 
+        fabric.print(
+            f"[WorldModels] device={fabric.device} | max_epochs={max_epochs} | "
+            f"train_batches={limit_train_batches} | val_batches={limit_val_batches}"
+        )
+
         global_step = 0
         last_metrics: dict[str, float] = {}
 
@@ -200,6 +205,8 @@ class WorldModels(nn.Module):
             )
             epoch_metrics = {**train_metrics, **val_metrics}
             last_metrics = epoch_metrics
+            summary = " | ".join(f"{k}={v:.4f}" for k, v in epoch_metrics.items())
+            fabric.print(f"[WorldModels] epoch {epoch + 1}/{max_epochs} | step={global_step} | {summary}")
 
             if on_epoch_end is not None:
                 state = {
@@ -223,10 +230,14 @@ class WorldModels(nn.Module):
         datamodule.setup("test")
         model = fabric.setup_module(self)
         test_loader: Iterable[Any] = fabric.setup_dataloaders(datamodule.test_dataloader())
-        return self._run_eval_loop(
+        metrics = self._run_eval_loop(
             fabric,
             model,
             test_loader,
             limit_batches=limit_test_batches,
             stage=stage,
         )
+        if metrics:
+            summary = " | ".join(f"{k}={v:.4f}" for k, v in metrics.items())
+            fabric.print(f"[WorldModels] {stage} | {summary}")
+        return metrics
