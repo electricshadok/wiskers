@@ -13,6 +13,7 @@
   - `planners/`: Model-based receding-horizon planners (`Planner`, `DynamicsModel` in `base.py`, `RandomShootingPlanner` in `random_shooting.py`) for MPC planning in imagination.
 - **`wiskers/data/`**: Trajectory storage and dataloading pipeline:
   - `episode.py`: `Episode(TensorDict)` schema (`obs`, `action`, `reward`, `done`).
+  - `storage.py`: `Storage`, `ListStorage`.
   - `buffer.py`: `Buffer`, `ReplayBuffer`, `RolloutBuffer`.
   - `sampler.py`: Chunk sampling strategies (`TrajectorySampler`, `UniformChunkSampler`, `RecencyWeightedSampler`, `SamplerWithoutReplacement`).
   - `transforms.py`: Episode preprocessing (`EpisodeToTensor`).

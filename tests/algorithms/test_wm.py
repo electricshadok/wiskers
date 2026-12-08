@@ -12,6 +12,7 @@ from wiskers.data.collector import Collector
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.episode import Episode
 from wiskers.data.sampler import UniformChunkSampler
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.nn.wm.world_models.controller import Controller
 from wiskers.nn.wm.world_models.mdn_rnn import MDNRNN
@@ -62,7 +63,7 @@ def test_world_models_init():
 def test_world_models_fabric_fit_and_evaluate():
     torch.manual_seed(0)
     sampler = UniformChunkSampler(num_steps=4)
-    buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=sampler)
     buffer.add(_make_episode(T=12, H=8, W=8, C=3, action_dim=3))
 
     class DummyCollector:

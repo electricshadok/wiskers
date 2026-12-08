@@ -91,7 +91,7 @@ flowchart TD
 ### 2.4 Buffer (`wiskers.data.buffer`)
 - **Role**: Trajectory storage container decoupled from neural network batching.
 - **Key Abstraction — `ReplayBuffer`**:
-  - Stores complete episode rollouts up to `capacity_episodes`.
+  - Stores complete episode rollouts via a pluggable `Storage` backend (e.g., `ListStorage(max_size=...)`).
   - Fast random indexing by episode ID, tracking global step counts and total episodes.
   - Designed strictly as a data store without coupling to training losses or algorithms.
 

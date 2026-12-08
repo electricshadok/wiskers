@@ -6,6 +6,7 @@ from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.sampler import UniformChunkSampler
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.breakout.env import BreakoutEnv
 from wiskers.envs.breakout.policies import (
@@ -51,7 +52,7 @@ def test_breakout_env_observation_shape_and_ram():
 def test_breakout_datamodule_init():
     policy = BreakoutHeuristicPolicy()
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=100, sampler=UniformChunkSampler(num_steps=20))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=100), sampler=UniformChunkSampler(num_steps=20))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=policy, transform=transform, num_episodes=0, min_steps=20)
     dm = TrajectoryDataModule(
@@ -61,7 +62,7 @@ def test_breakout_datamodule_init():
         batch_size=4,
     )
     assert isinstance(dm.buffer, ReplayBuffer)
-    assert dm.buffer.capacity_episodes == 100
+    assert dm.buffer.storage.max_size == 100
     assert dm.num_steps == 20
     assert dm.collector.min_steps == 20
     assert dm.buffer.is_empty
@@ -71,7 +72,7 @@ def test_breakout_datamodule_init():
 def test_breakout_datamodule_validation():
     policy = BreakoutHeuristicPolicy()
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=50))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=50))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
 
     # buffer.sampler.num_steps > collector.max_steps raises ValueError
@@ -106,7 +107,7 @@ def test_breakout_datamodule_validation():
 def test_breakout_datamodule_setup_and_dataloader():
     policy = BreakoutHeuristicPolicy(epsilon=0.0)
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=10, verbose=False
@@ -146,7 +147,7 @@ def test_breakout_datamodule_custom_policy():
 
     policy = ConstantFirePolicy()
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=6, verbose=False
@@ -174,7 +175,7 @@ def test_breakout_random_policy():
 def test_breakout_datamodule_with_sampler():
     policy = BreakoutHeuristicPolicy(epsilon=0.0)
     env = BreakoutEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=10, verbose=False

@@ -8,6 +8,7 @@ from tensordict import TensorDict
 
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.inverted_pendulum.env import InvertedPendulumEnv
@@ -170,7 +171,7 @@ def test_inverted_pendulum_collector_integration(inverted_pendulum_env):
         seed=0,
         verbose=False,
     )
-    buffer = ReplayBuffer(capacity_episodes=5)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=5))
     collected_steps = collector.collect(buffer)
 
     assert 4 <= collected_steps <= 10

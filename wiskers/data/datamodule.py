@@ -8,7 +8,7 @@ caller or training loop.
 Usage:
 
     sampler = UniformChunkSampler(num_steps=50)
-    buffer = ReplayBuffer(capacity_episodes=1000, sampler=sampler)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=1000), sampler=sampler)
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
 
     dm = TrajectoryDataModule(

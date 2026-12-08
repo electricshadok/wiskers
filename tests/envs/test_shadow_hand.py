@@ -6,6 +6,7 @@ from tensordict import TensorDict
 
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.shadow_hand.env import AVAILABLE_TASKS, ShadowHandEnv
 from wiskers.envs.shadow_hand.policies import (
@@ -158,7 +159,7 @@ def test_shadow_hand_collector_integration(shadow_env):
         max_steps=10,
         verbose=False,
     )
-    buffer = ReplayBuffer(capacity_episodes=5)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=5))
     collected_steps = collector.collect(buffer)
 
     assert collected_steps == 10

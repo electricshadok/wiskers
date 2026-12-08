@@ -5,6 +5,7 @@ from tensordict import TensorDict
 
 from wiskers.data.buffer import Buffer, ReplayBuffer, RolloutBuffer
 from wiskers.data.episode import Episode
+from wiskers.data.storage import ListStorage
 
 
 def _make_episode(T: int = 10, H: int = 4, W: int = 4, C: int = 3, action_dim: int = 2) -> Episode:
@@ -29,8 +30,8 @@ def test_buffer_base_class():
     with pytest.raises(TypeError):
         Buffer()  # type: ignore[abstract]
 
-    replay = ReplayBuffer(capacity_episodes=5)
-    rollout = RolloutBuffer()
+    replay = ReplayBuffer(storage=ListStorage(max_size=5))
+    rollout = RolloutBuffer(storage=ListStorage())
 
     assert isinstance(replay, Buffer)
     assert isinstance(rollout, Buffer)
@@ -44,7 +45,7 @@ def test_buffer_base_class():
 
 
 def test_replay_buffer_reset():
-    buf = ReplayBuffer(capacity_episodes=5)
+    buf = ReplayBuffer(storage=ListStorage(max_size=5))
     buf.add(_make_episode(T=10))
     assert not buf.is_empty
     buf.reset()
@@ -53,7 +54,7 @@ def test_replay_buffer_reset():
 
 
 def test_replay_buffer_add_and_eviction():
-    buf = ReplayBuffer(capacity_episodes=2)
+    buf = ReplayBuffer(storage=ListStorage(max_size=2))
     assert buf.is_empty
     assert len(buf) == 0
 
@@ -83,7 +84,7 @@ def test_replay_buffer_add_and_eviction():
 
 
 def test_replay_buffer_empty_episode_ignored():
-    buf = ReplayBuffer(capacity_episodes=5)
+    buf = ReplayBuffer(storage=ListStorage(max_size=5))
     empty_ep = Episode(
         obs=TensorDict({"render": torch.empty((0, 4, 4, 3), dtype=torch.uint8)}, batch_size=[0]),
         action=torch.empty((0, 2), dtype=torch.float32),
@@ -301,7 +302,7 @@ def test_episode_obs_views_share_storage():
 
 
 def test_replay_buffer_slicing_and_repr():
-    buf = ReplayBuffer(capacity_episodes=5)
+    buf = ReplayBuffer(storage=ListStorage(max_size=5))
     for _ in range(3):
         buf.add(_make_episode(T=5))
 
@@ -316,7 +317,7 @@ def test_replay_buffer_slicing_and_repr():
 
 
 def test_rollout_buffer_add_and_metrics():
-    buf = RolloutBuffer()
+    buf = RolloutBuffer(storage=ListStorage())
     assert buf.is_empty
     assert len(buf) == 0
 
@@ -338,7 +339,7 @@ def test_rollout_buffer_add_and_metrics():
 
 
 def test_rollout_buffer_reset():
-    buf = RolloutBuffer()
+    buf = RolloutBuffer(storage=ListStorage())
     buf.add(_make_episode(T=10))
     assert not buf.is_empty
     buf.reset()
@@ -385,7 +386,7 @@ def test_collector_with_rollout_buffer():
         max_steps=10,
         verbose=False,
     )
-    rollout_buf = RolloutBuffer()
+    rollout_buf = RolloutBuffer(storage=ListStorage())
     total_steps = collector.collect(rollout_buf)
 
     assert total_steps == 10

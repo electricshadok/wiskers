@@ -7,6 +7,7 @@ from lightning.fabric import seed_everything
 from wiskers.controllers.protocol import Controller
 from wiskers.data.buffer import RolloutBuffer
 from wiskers.data.collector import Collector
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.gym_env import GymEnv
 from wiskers.pipeline.backends import InferenceBackend
@@ -73,7 +74,7 @@ class PlayCLI:
             seed=self.config.seed,
             verbose=True,
         )
-        buffer = RolloutBuffer()
+        buffer = RolloutBuffer(storage=ListStorage())
         try:
             collector.collect(buffer)
         finally:

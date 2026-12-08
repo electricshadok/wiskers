@@ -8,6 +8,7 @@ from tensordict import TensorDict
 from wiskers.controllers.policy import ContinuousPolicy, DiscretePolicy
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
 from wiskers.envs.gym_env import GymEnv
@@ -164,7 +165,7 @@ def test_collector_min_steps_filtering():
             return super().reset(seed=seed)
 
     env = GymEnv(FlakyEnv())
-    buffer = ReplayBuffer(capacity_episodes=10)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=10))
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(
         env=env,
@@ -186,7 +187,7 @@ def test_collector_min_steps_filtering():
 def test_collector_continuous_actions():
     """Collector properly formats continuous array actions."""
     env = GymEnv(DummyContinuousEnv(step_limit=6))
-    buffer = ReplayBuffer(capacity_episodes=5)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=5))
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(
         env=env,

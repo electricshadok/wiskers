@@ -11,7 +11,7 @@ samplers (``SamplerWithoutReplacement``), iteration ends cleanly via
 ``StopIteration`` after a single pass over the buffer.
 
     sampler   = UniformChunkSampler(num_steps=50)
-    buffer    = ReplayBuffer(capacity_episodes=1000, sampler=sampler)
+    buffer    = ReplayBuffer(storage=ListStorage(max_size=1000), sampler=sampler)
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     dataset   = TrajectoryDataset(buffer=buffer, transform=transform)
     loader    = DataLoader(dataset, batch_size=32, num_workers=0)

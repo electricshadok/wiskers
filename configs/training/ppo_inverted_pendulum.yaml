@@ -8,6 +8,9 @@ defaults:
 data_module:
   buffer:
     _target_: wiskers.data.buffer.RolloutBuffer
+    storage:
+      _target_: wiskers.data.storage.ListStorage
+      max_size: null
     sampler:
       _target_: wiskers.data.sampler.SamplerWithoutReplacement
       num_steps: 1

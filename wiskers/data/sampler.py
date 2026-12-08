@@ -6,7 +6,9 @@ Designed to be instantiated inside a Buffer in Hydra configs via `_target_`:
     # in configs/dataset/breakout.yaml
     buffer:
       _target_: wiskers.data.buffer.ReplayBuffer
-      capacity_episodes: 1000
+      storage:
+        _target_: wiskers.data.storage.ListStorage
+        max_size: 1000
       sampler:
         _target_: wiskers.data.sampler.UniformChunkSampler
         num_steps: 50

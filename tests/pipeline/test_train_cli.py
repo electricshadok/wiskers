@@ -42,14 +42,15 @@ defaults:
 data_module:
   batch_size: 64
   buffer:
-    capacity_episodes: 200
+    storage:
+      max_size: 200
 """
     with tempfile.NamedTemporaryFile("w", suffix=".yaml") as f:
         f.write(test_yaml)
         f.flush()
         cfg = load_config(f.name)
         assert cfg.data_module.batch_size == 64
-        assert cfg.data_module.buffer.capacity_episodes == 200
+        assert cfg.data_module.buffer.storage.max_size == 200
         # Untouched default fields are preserved
         assert cfg.data_module.buffer.sampler.num_steps == 50
 
@@ -164,7 +165,8 @@ def test_load_config_ppo_inverted_pendulum_replaces_buffer_and_sampler():
     cfg = load_config("training/ppo_inverted_pendulum")
     assert cfg.algorithm._target_ == "wiskers.algorithms.ppo.PPO"
     assert cfg.data_module.buffer._target_ == "wiskers.data.buffer.RolloutBuffer"
-    assert "capacity_episodes" not in cfg.data_module.buffer
+    assert cfg.data_module.buffer.storage._target_ == "wiskers.data.storage.ListStorage"
+    assert cfg.data_module.buffer.storage.max_size is None
     assert cfg.data_module.buffer.sampler._target_ == "wiskers.data.sampler.SamplerWithoutReplacement"
     assert cfg.data_module.buffer.sampler.num_steps == 1
     assert cfg.data_module.collector.min_steps == 1
@@ -198,7 +200,7 @@ data_module:
     )
     cfg = load_config(str(swap_yaml))
     assert cfg.data_module.buffer._target_ == "wiskers.data.buffer.ReplayBuffer"
-    assert cfg.data_module.buffer.capacity_episodes == 1000
+    assert cfg.data_module.buffer.storage.max_size == 1000
     assert cfg.data_module.buffer.sampler._target_ == "wiskers.data.sampler.SamplerWithoutReplacement"
     assert cfg.data_module.buffer.sampler.num_steps == 2
     assert cfg.data_module.buffer.sampler.shuffle is False

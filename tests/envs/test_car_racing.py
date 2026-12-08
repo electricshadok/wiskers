@@ -6,6 +6,7 @@ from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.sampler import UniformChunkSampler
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.car_racing.env import CarRacingEnv
 from wiskers.envs.car_racing.policies import (
@@ -51,7 +52,7 @@ def test_car_racing_env_observation_shape_and_state():
 def test_car_racing_datamodule_init():
     policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=100, sampler=UniformChunkSampler(num_steps=20))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=100), sampler=UniformChunkSampler(num_steps=20))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=policy, transform=transform, num_episodes=0, min_steps=20)
     dm = TrajectoryDataModule(
@@ -61,7 +62,7 @@ def test_car_racing_datamodule_init():
         batch_size=4,
     )
     assert isinstance(dm.buffer, ReplayBuffer)
-    assert dm.buffer.capacity_episodes == 100
+    assert dm.buffer.storage.max_size == 100
     assert dm.num_steps == 20
     assert dm.collector.min_steps == 20
     assert dm.buffer.is_empty
@@ -71,7 +72,7 @@ def test_car_racing_datamodule_init():
 def test_car_racing_datamodule_validation():
     policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=50))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=50))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
 
     # buffer.sampler.num_steps > collector.max_steps raises ValueError
@@ -106,7 +107,7 @@ def test_car_racing_datamodule_validation():
 def test_car_racing_datamodule_setup_and_dataloader():
     policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=8, verbose=False
@@ -148,7 +149,7 @@ def test_car_racing_datamodule_custom_policy():
 
     policy = StraightLinePolicy()
     env = CarRacingEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=5))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=5, max_steps=6, verbose=False
@@ -190,7 +191,7 @@ def test_car_racing_random_policy():
 def test_car_racing_datamodule_native_resolution():
     policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv()
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=UniformChunkSampler(num_steps=4))
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=4))
     transform = EpisodeToTensor(render_shape=(3, 96, 96), render_range=(0.0, 1.0))
     collector = Collector(
         env=env, controller=policy, transform=transform, num_episodes=1, min_steps=4, max_steps=6, verbose=False

@@ -9,7 +9,6 @@ from tensordict import TensorDict
 
 from webui.dataset.adapters.base import EnvUIAdapter
 from webui.dataset.adapters.registry import get_adapter
-from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.episode import Episode
 from wiskers.data.transforms import EpisodeToTensor
@@ -127,7 +126,7 @@ def _select_raw_episode(
     episodes = buffer.episodes
     m1, m2, m3, m4, m5 = st.columns(5)
     ep_count = (
-        f"{len(episodes)} / {buffer.capacity_episodes}" if isinstance(buffer, ReplayBuffer) else f"{len(episodes)}"
+        f"{len(episodes)} / {buffer.storage.max_size}" if buffer.storage.max_size is not None else f"{len(episodes)}"
     )
     m1.metric("Episodes", ep_count)
     m2.metric("Total Steps", f"{buffer.num_steps:,}")

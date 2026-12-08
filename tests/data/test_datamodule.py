@@ -6,6 +6,7 @@ from wiskers.data.buffer import ReplayBuffer, RolloutBuffer
 from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.episode import Episode
 from wiskers.data.sampler import SamplerWithoutReplacement, UniformChunkSampler
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 
 
@@ -34,7 +35,7 @@ def test_datamodule_train_dataloader():
     BATCH_SIZE = 4
 
     sampler = UniformChunkSampler(num_steps=NUM_STEPS)
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=sampler)
     replay_buffer.add(_make_episode(T=30))
 
     class DummyCollector:
@@ -161,7 +162,7 @@ def test_datamodule_with_collector(monkeypatch):
 
     collector = DummyCollector()
     sampler = UniformChunkSampler(num_steps=10)
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=sampler)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))
     dm = TrajectoryDataModule(
         buffer=replay_buffer,
@@ -183,13 +184,13 @@ def test_datamodule_collector_validation():
             self.controller = None
 
     sampler = UniformChunkSampler(num_steps=20)
-    replay_buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
+    replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=sampler)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))
 
     # missing sampler on buffer
     with pytest.raises(ValueError, match="requires buffer.sampler"):
         TrajectoryDataModule(
-            buffer=ReplayBuffer(capacity_episodes=10),
+            buffer=ReplayBuffer(storage=ListStorage(max_size=10)),
             collector=DummyCollector(min_steps=20, max_steps=50),
             transform=transform,
         )
@@ -212,7 +213,7 @@ def test_datamodule_collector_validation():
 
 
 def test_datamodule_supports_rollout_buffer():
-    rollout_buffer = RolloutBuffer(sampler=UniformChunkSampler(num_steps=10))
+    rollout_buffer = RolloutBuffer(storage=ListStorage(), sampler=UniformChunkSampler(num_steps=10))
     rollout_buffer.add(_make_episode(T=20))
 
     class DummyCollector:
@@ -235,7 +236,7 @@ def test_datamodule_supports_rollout_buffer():
 def test_datamodule_finite_iteration_with_sampler_without_replacement():
     # Episode T=10, num_steps=2, default stride=2 -> 5 non-overlapping chunks total
     sampler = SamplerWithoutReplacement(num_steps=2, shuffle=False)
-    rollout_buffer = RolloutBuffer(sampler=sampler)
+    rollout_buffer = RolloutBuffer(storage=ListStorage(), sampler=sampler)
     rollout_buffer.add(_make_episode(T=10))
 
     class DummyCollector:

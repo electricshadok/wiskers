@@ -35,7 +35,9 @@ data_module:
   # Replay buffer that stores complete episode trajectories in memory
   buffer:
     _target_: wiskers.data.buffer.ReplayBuffer
-    capacity_episodes: 1000  # Maximum number of complete episodes to keep in memory
+    storage:
+      _target_: wiskers.data.storage.ListStorage
+      max_size: 1000  # Maximum number of complete episodes to keep in memory
     sampler:
       _target_: wiskers.data.sampler.UniformChunkSampler
       num_steps: 50  # Consecutive steps per sampled chunk (must be <= collector.min_steps)

@@ -12,6 +12,7 @@ from wiskers.data.sampler import (
     SamplerWithoutReplacement,
     UniformChunkSampler,
 )
+from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 
 
@@ -32,7 +33,7 @@ def test_uniform_chunk_sampler():
     sampler = UniformChunkSampler(num_steps=10)
     assert sampler.num_steps == 10
 
-    buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=sampler)
     buffer.add(_make_episode(T=25))
     buffer.add(_make_episode(T=30))
 
@@ -54,11 +55,11 @@ def test_sampler_empty_buffer_raises():
     with pytest.raises(RuntimeError, match="empty episode sequence"):
         sampler.sample([], batch_size=1)
 
-    empty_buf = ReplayBuffer(capacity_episodes=10, sampler=sampler)
+    empty_buf = ReplayBuffer(storage=ListStorage(max_size=10), sampler=sampler)
     with pytest.raises(RuntimeError, match="empty ReplayBuffer"):
         empty_buf.sample(batch_size=1)
 
-    no_sampler_buf = RolloutBuffer()
+    no_sampler_buf = RolloutBuffer(storage=ListStorage())
     no_sampler_buf.add(_make_episode(T=15))
     with pytest.raises(RuntimeError, match="has no sampler configured"):
         no_sampler_buf.sample(batch_size=1)
@@ -66,7 +67,7 @@ def test_sampler_empty_buffer_raises():
 
 def test_sampler_no_valid_episodes_raises():
     sampler = UniformChunkSampler(num_steps=50)
-    buffer = ReplayBuffer(capacity_episodes=10, sampler=sampler)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=sampler)
     buffer.add(_make_episode(T=20))
     with pytest.raises(RuntimeError, match="no episodes in buffer have length >= 50"):
         buffer.sample(batch_size=1)
@@ -77,7 +78,7 @@ def test_recency_weighted_sampler():
     assert sampler.num_steps == 5
     assert sampler.recency_factor == 2.0
 
-    buffer = RolloutBuffer(sampler=sampler)
+    buffer = RolloutBuffer(storage=ListStorage(), sampler=sampler)
     for _ in range(5):
         buffer.add(_make_episode(T=15))
 
@@ -91,7 +92,10 @@ def test_hydra_buffer_with_sampler_instantiation():
     cfg = OmegaConf.create(
         {
             "_target_": "wiskers.data.buffer.ReplayBuffer",
-            "capacity_episodes": 20,
+            "storage": {
+                "_target_": "wiskers.data.storage.ListStorage",
+                "max_size": 20,
+            },
             "sampler": {
                 "_target_": "wiskers.data.sampler.UniformChunkSampler",
                 "num_steps": 35,
@@ -106,7 +110,7 @@ def test_hydra_buffer_with_sampler_instantiation():
 
 def test_datamodule_with_buffer_sampler():
     sampler = UniformChunkSampler(num_steps=8)
-    buffer = ReplayBuffer(capacity_episodes=5, sampler=sampler)
+    buffer = ReplayBuffer(storage=ListStorage(max_size=5), sampler=sampler)
     buffer.add(_make_episode(T=20))
 
     class DummyCollector:
@@ -129,9 +133,9 @@ def test_datamodule_with_buffer_sampler():
     assert batch["action"].shape == (2, 8, 4)
 
 
-def test_replay_buffer_capacity_episodes():
-    buf = ReplayBuffer(capacity_episodes=50)
-    assert buf.capacity_episodes == 50
+def test_replay_buffer_storage_max_size():
+    buf = ReplayBuffer(storage=ListStorage(max_size=50))
+    assert buf.storage.max_size == 50
 
 
 def _make_indexed_episode(start_id: int, T: int) -> Episode:
@@ -150,7 +154,7 @@ def _make_indexed_episode(start_id: int, T: int) -> Episode:
 
 def test_sampler_without_replacement_covers_all_transitions_once():
     sampler = SamplerWithoutReplacement(num_steps=1, shuffle=True)
-    buffer = RolloutBuffer(sampler=sampler)
+    buffer = RolloutBuffer(storage=ListStorage(), sampler=sampler)
     buffer.add(_make_indexed_episode(start_id=0, T=5))
     buffer.add(_make_indexed_episode(start_id=100, T=3))
 
@@ -185,7 +189,7 @@ def test_sampler_without_replacement_chunk_stride_and_drop_last():
     # T=9, num_steps=4 -> default non-overlapping stride=4 yields starts [0, 4] (2 chunks)
     sampler = SamplerWithoutReplacement(num_steps=4, shuffle=False)
     assert sampler.stride == 4
-    buffer = RolloutBuffer(sampler=sampler)
+    buffer = RolloutBuffer(storage=ListStorage(), sampler=sampler)
     buffer.add(_make_indexed_episode(start_id=0, T=9))
 
     first = buffer.sample(batch_size=1)
@@ -213,7 +217,7 @@ def test_sampler_without_replacement_chunk_stride_and_drop_last():
 
 def test_buffer_reset_resets_sampler():
     sampler = SamplerWithoutReplacement(num_steps=1, shuffle=False)
-    buffer = RolloutBuffer(sampler=sampler)
+    buffer = RolloutBuffer(storage=ListStorage(), sampler=sampler)
     buffer.add(_make_indexed_episode(start_id=0, T=5))
 
     first_batch = buffer.sample(batch_size=2)
@@ -237,6 +241,9 @@ def test_hydra_rollout_buffer_with_sampler_without_replacement():
     cfg = OmegaConf.create(
         {
             "_target_": "wiskers.data.buffer.RolloutBuffer",
+            "storage": {
+                "_target_": "wiskers.data.storage.ListStorage",
+            },
             "sampler": {
                 "_target_": "wiskers.data.sampler.SamplerWithoutReplacement",
                 "num_steps": 1,
@@ -256,8 +263,8 @@ def test_sampler_seed_reproducibility_and_isolation():
 
     # Two seeded SamplerWithoutReplacement instances produce identical shuffle order
     # even when the global random module state changes between calls.
-    buf_a = RolloutBuffer(sampler=SamplerWithoutReplacement(num_steps=1, shuffle=True, seed=123))
-    buf_b = RolloutBuffer(sampler=SamplerWithoutReplacement(num_steps=1, shuffle=True, seed=123))
+    buf_a = RolloutBuffer(storage=ListStorage(), sampler=SamplerWithoutReplacement(num_steps=1, shuffle=True, seed=123))
+    buf_b = RolloutBuffer(storage=ListStorage(), sampler=SamplerWithoutReplacement(num_steps=1, shuffle=True, seed=123))
     for buf in (buf_a, buf_b):
         buf.add(_make_indexed_episode(start_id=0, T=12))
 
@@ -278,8 +285,8 @@ def test_sampler_seed_reproducibility_and_isolation():
     assert pass2_a != pass1_a
 
     # Two seeded UniformChunkSampler instances also produce identical sequences isolated from global random.
-    rep_a = ReplayBuffer(capacity_episodes=5, sampler=UniformChunkSampler(num_steps=4, seed=123))
-    rep_b = ReplayBuffer(capacity_episodes=5, sampler=UniformChunkSampler(num_steps=4, seed=123))
+    rep_a = ReplayBuffer(storage=ListStorage(max_size=5), sampler=UniformChunkSampler(num_steps=4, seed=123))
+    rep_b = ReplayBuffer(storage=ListStorage(max_size=5), sampler=UniformChunkSampler(num_steps=4, seed=123))
     ep = _make_indexed_episode(start_id=0, T=20)
     rep_a.add(ep)
     rep_b.add(ep)
@@ -293,7 +300,7 @@ def test_sampler_seed_reproducibility_and_isolation():
 
 def test_buffer_add_resets_sampler():
     sampler = SamplerWithoutReplacement(num_steps=1, shuffle=False)
-    rollout = RolloutBuffer(sampler=sampler)
+    rollout = RolloutBuffer(storage=ListStorage(), sampler=sampler)
     rollout.add(_make_indexed_episode(start_id=0, T=3))
 
     # Consume 2 of 3 transitions, then add a new episode mid-pass.
@@ -310,7 +317,9 @@ def test_buffer_add_resets_sampler():
     assert seen == [0, 1, 2, 10, 11]
 
     # Adding to a full ReplayBuffer evicts the oldest episode (FIFO) and must also reset sampler indices.
-    replay = ReplayBuffer(capacity_episodes=2, sampler=SamplerWithoutReplacement(num_steps=1, shuffle=False))
+    replay = ReplayBuffer(
+        storage=ListStorage(max_size=2), sampler=SamplerWithoutReplacement(num_steps=1, shuffle=False)
+    )
     replay.add(_make_indexed_episode(start_id=0, T=3))
     replay.add(_make_indexed_episode(start_id=10, T=3))
     assert [int(c.reward.item()) for c in replay.sample(batch_size=2)] == [0, 1]
