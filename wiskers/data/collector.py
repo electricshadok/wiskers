@@ -137,12 +137,12 @@ class Collector:
             total_steps += len(episode)
 
             if self.verbose:
-                fps = len(episode) / elapsed if elapsed > 0 else 0.0
+                sps = len(episode) / elapsed if elapsed > 0 else 0.0
                 print(
                     f"[Collector] episode {collected}/{self.num_episodes} | "
                     f"T={len(episode)} steps | "
                     f"reward={episode.reward.sum().item():.1f} | "
-                    f"fps={fps:.1f} | "
+                    f"sps={sps:.1f} | "
                     f"buffer={buffer}"
                 )
 
