@@ -1,0 +1,50 @@
+# Composition of dataset, algorithm, and training configuration
+defaults:
+  - dataset: inverted_pendulum
+  - algorithm: reinforce
+  - _self_
+
+# Override ReplayBuffer -> RolloutBuffer + finite SamplerWithoutReplacement for on-policy REINFORCE
+data_module:
+  buffer:
+    _target_: wiskers.data.buffer.RolloutBuffer
+    storage:
+      _target_: wiskers.data.storage.ListStorage
+      max_size: null
+    sampler:
+      _target_: wiskers.data.sampler.SamplerWithoutReplacement
+      num_steps: 1
+      shuffle: true
+      drop_last: false
+    device: cpu
+  batch_size: 64
+  num_workers: 0
+
+# Logger Configs
+tensor_board_logger:
+  root_dir: "./experiments"
+  name: "reinforce"
+  version: null
+
+# Export model
+export_safetensors: False
+
+# Lightning Fabric Config
+fabric:
+  accelerator: "auto"
+  devices: 1
+  precision: "32-true"
+
+# Training Loop Config
+training:
+  max_epochs: 100
+  limit_train_batches: null
+  limit_val_batches: null
+  limit_test_batches: null
+  log_every_n_steps: 10
+  checkpoint_monitor: "val/mean_return"
+  checkpoint_mode: "max"
+  early_stopping: false
+  early_stopping_patience: 5
+  early_stopping_min_delta: 0.0
+  profile: false

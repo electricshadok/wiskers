@@ -9,6 +9,7 @@ from lightning.fabric import Fabric
 from safetensors.torch import load_file
 
 from wiskers.algorithms.ppo import PPO
+from wiskers.algorithms.reinforce import REINFORCE
 from wiskers.data.buffer import RolloutBuffer
 from wiskers.data.sampler import SamplerWithoutReplacement
 from wiskers.pipeline.callbacks import BestCheckpointer
@@ -180,6 +181,23 @@ def test_load_config_ppo_inverted_pendulum_replaces_buffer_and_sampler():
 
     algo = instantiate(cfg.algorithm)
     assert isinstance(algo, PPO)
+
+
+def test_load_config_reinforce_inverted_pendulum():
+    cfg = load_config("training/reinforce_inverted_pendulum")
+    assert cfg.algorithm._target_ == "wiskers.algorithms.reinforce.REINFORCE"
+    assert cfg.data_module.buffer._target_ == "wiskers.data.buffer.RolloutBuffer"
+    assert cfg.data_module.buffer.storage._target_ == "wiskers.data.storage.ListStorage"
+    assert cfg.data_module.buffer.storage.max_size is None
+    assert cfg.data_module.buffer.sampler._target_ == "wiskers.data.sampler.SamplerWithoutReplacement"
+    assert cfg.tensor_board_logger.name == "reinforce"
+
+    buffer = instantiate(cfg.data_module.buffer)
+    assert isinstance(buffer, RolloutBuffer)
+    assert isinstance(buffer.sampler, SamplerWithoutReplacement)
+
+    algo = instantiate(cfg.algorithm)
+    assert isinstance(algo, REINFORCE)
 
 
 def test_load_config_replaces_node_when_target_changes(tmp_path):

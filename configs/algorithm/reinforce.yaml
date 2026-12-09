@@ -1,0 +1,5 @@
+# REINFORCE — Monte Carlo Policy Gradient (Williams, 1992)
+algorithm:
+  _target_: wiskers.algorithms.reinforce.REINFORCE
+  learning_rate: 3e-4
+  gamma: 0.99

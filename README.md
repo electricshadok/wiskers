@@ -43,7 +43,7 @@ wiskers/
 ├── controllers/ # Controller protocol, base policies, and MPC planners
 ├── data/        # Episode TensorDicts, buffers, samplers, Collector, DataModule
 ├── nn/          # Pure PyTorch blocks, losses, quantizers, WM components
-├── algorithms/  # Lightning Fabric training algorithms (WorldModels, PPO)
+├── algorithms/  # Lightning Fabric training algorithms (WorldModels, REINFORCE, PPO)
 └── pipeline/    # Hydra config loader, entrypoints (train, play, inspect_dataset), backends
 ```
 

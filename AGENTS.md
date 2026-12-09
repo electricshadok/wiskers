@@ -23,7 +23,7 @@
   - Composable `torch.nn.Module` building blocks (`attention/`, `conv/`, `heads.py`, `losses.py`, `norm.py`, `quantizer.py`) and paper-specific world-model modules (`wm/planet/`, `wm/world_models/`).
   - Never import `lightning`, optimizers, or training-loop logic inside `wiskers/nn/`.
 - **`wiskers/algorithms/` (Lightning Fabric)**:
-  - `nn.Module` training algorithms (`ppo.py`, `wm.py`) with explicit `lightning.fabric.Fabric` training loops that assemble components from `wiskers/nn/`.
+  - `nn.Module` training algorithms (`ppo.py`, `reinforce.py`, `wm.py`) with explicit `lightning.fabric.Fabric` training loops that assemble components from `wiskers/nn/`.
 - **`wiskers/pipeline/`**: Hydra/OmegaConf config loading (`config.py`), training callbacks (`callbacks.py`), training/evaluation/dataset CLIs (`train.py`, `play.py`, `inspect_dataset.py`), and export/inference backends (`backends.py`: ONNX, SafeTensors, Checkpoint).
 - **Supporting root folders**:
   - `configs/`: Hydra/OmegaConf YAML configs (`dataset/`, `algorithm/`, `training/`).
