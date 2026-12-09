@@ -17,6 +17,7 @@ data_module:
       _target_: wiskers.envs.franka_kitchen.env.FrankaKitchenEnv
       tasks_to_complete:
         - microwave
+      render: true
       physics:
         _target_: wiskers.envs.mujoco_env.MujocoPhysics
         gravity: null

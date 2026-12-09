@@ -9,7 +9,6 @@ import gymnasium as gym
 import gymnasium_robotics
 import numpy as np
 import torch
-from tensordict import TensorDict
 
 from wiskers.envs.gym_env import ObsFieldTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
@@ -32,7 +31,7 @@ class FrankaKitchenEnv(MujocoEnv):
     FrankaKitchen-v1 environment emitting multi-modal TensorDict observations.
 
     Observation keys (batch_size=[]):
-        - ``"render"`` (uint8[H, W, 3]): RGB camera frame.
+        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``render=True``).
         - ``"state:robot_qpos"`` (float32[9]): ``observation[0:9]`` — 7 Panda arm joint
           angles (rad) + 2 gripper finger translations (m).
         - ``"state:robot_qvel"`` (float32[9]): ``observation[9:18]`` — 7 Panda arm joint
@@ -54,6 +53,8 @@ class FrankaKitchenEnv(MujocoEnv):
         physics: Optional :class:`MujocoPhysics` configuration override. Defaults to ``None``.
         obs_fields: Optional mapping from observation field name to per-field transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
+        render: Whether to enable camera rendering and emit ``"render"`` observations.
+            Defaults to ``True``.
     """
 
     obs_keys: tuple[str, ...] = ("render", "state:robot_qpos", "state:robot_qvel", "state:obj_qpos", "state:obj_qvel")
@@ -63,6 +64,7 @@ class FrankaKitchenEnv(MujocoEnv):
         tasks_to_complete: Sequence[str] | None = ("microwave",),
         physics: MujocoPhysics | None = None,
         obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
+        render: bool = True,
     ) -> None:
         patch_mujoco_joint_eq()
         gym.register_envs(gymnasium_robotics)
@@ -75,19 +77,15 @@ class FrankaKitchenEnv(MujocoEnv):
         env = gym.make(
             "FrankaKitchen-v1",
             tasks_to_complete=tasks,
-            render_mode="rgb_array",
+            render_mode="rgb_array" if render else None,
         )
-        super().__init__(env, physics=physics, obs_fields=obs_fields)
+        super().__init__(env, physics=physics, obs_fields=obs_fields, render=render)
 
-    def _process_obs(self, raw_obs: dict[str, Any]) -> TensorDict:
+    def _state_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))
-        return TensorDict(
-            {
-                "render": self._render_frame(),
-                "state:robot_qpos": state[0:9],
-                "state:robot_qvel": state[9:18],
-                "state:obj_qpos": state[18:39],
-                "state:obj_qvel": state[39:59],
-            },
-            batch_size=[],
-        )
+        return {
+            "state:robot_qpos": state[0:9],
+            "state:robot_qvel": state[9:18],
+            "state:obj_qpos": state[18:39],
+            "state:obj_qvel": state[39:59],
+        }

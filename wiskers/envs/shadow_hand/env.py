@@ -9,7 +9,6 @@ import gymnasium as gym
 import gymnasium_robotics
 import numpy as np
 import torch
-from tensordict import TensorDict
 
 from wiskers.envs.gym_env import ObsFieldTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
@@ -29,7 +28,7 @@ class ShadowHandEnv(MujocoEnv):
     Shadow Dexterous Hand environment emitting multi-modal TensorDict observations.
 
     Observation keys (batch_size=[]):
-        - ``"render"`` (uint8[H, W, 3]): RGB camera frame.
+        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``render=True``).
         - ``"state:hand_qpos"`` (float32[24]): Hand and wrist joint angles.
         - ``"state:hand_qvel"`` (float32[24]): Hand and wrist joint velocities.
         - ``"state:obj_qvel"`` (float32[6]): Object linear/angular velocity (manipulation tasks only).
@@ -46,6 +45,8 @@ class ShadowHandEnv(MujocoEnv):
         physics: Optional :class:`MujocoPhysics` configuration override. Defaults to ``None``.
         obs_fields: Optional mapping from observation field name to per-field transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
+        render: Whether to enable camera rendering and emit ``"render"`` observations.
+            Defaults to ``True``.
     """
 
     def __init__(
@@ -54,6 +55,7 @@ class ShadowHandEnv(MujocoEnv):
         show_target: bool = False,
         physics: MujocoPhysics | None = None,
         obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
+        render: bool = True,
     ) -> None:
         patch_mujoco_joint_eq()
         gym.register_envs(gymnasium_robotics)
@@ -84,11 +86,11 @@ class ShadowHandEnv(MujocoEnv):
 
         env = gym.make(
             AVAILABLE_TASKS[task_key],
-            render_mode="rgb_array",
+            render_mode="rgb_array" if render else None,
         )
-        super().__init__(env, physics=physics, obs_fields=obs_fields)
+        super().__init__(env, physics=physics, obs_fields=obs_fields, render=render)
 
-        if not show_target:
+        if render and not show_target:
             self._hide_target_visuals()
 
     def _hide_target_visuals(self) -> None:
@@ -104,13 +106,12 @@ class ShadowHandEnv(MujocoEnv):
             if "target" in model.site(i).name:
                 model.site_rgba[i, 3] = 0.0
 
-    def _process_obs(self, raw_obs: dict[str, Any]) -> TensorDict:
+    def _state_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
         obs_vec = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))
         achieved = torch.from_numpy(np.ascontiguousarray(raw_obs["achieved_goal"], dtype=np.float32))
         desired = torch.from_numpy(np.ascontiguousarray(raw_obs["desired_goal"], dtype=np.float32))
 
         data: dict[str, torch.Tensor] = {
-            "render": self._render_frame(),
             "state:hand_qpos": obs_vec[0:24],
             "state:hand_qvel": obs_vec[24:48],
             "state:achieved_goal": achieved,
@@ -119,4 +120,4 @@ class ShadowHandEnv(MujocoEnv):
         if self.task != "reach":
             data["state:obj_qvel"] = obs_vec[48:54]
 
-        return TensorDict(data, batch_size=[])
+        return data

@@ -8,7 +8,6 @@ import gymnasium as gym
 import gymnasium_robotics
 import numpy as np
 import torch
-from tensordict import TensorDict
 
 from wiskers.envs.gym_env import ObsFieldTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
@@ -34,7 +33,7 @@ class AdroitHandEnv(MujocoEnv):
     AdroitHand-v1 environment emitting multi-modal TensorDict observations.
 
     Observation keys (batch_size=[]):
-        - ``"render"`` (uint8[H, W, 3]): RGB camera frame.
+        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``render=True``).
         - ``"state:hand"`` (float32[N]): Arm, wrist, and finger joint angles
           (``N=27`` door, ``26`` hammer, ``24`` pen, ``30`` relocate).
         - ``"state:obj"`` (float32[M]): Object/target state and velocities
@@ -48,6 +47,8 @@ class AdroitHandEnv(MujocoEnv):
         physics: Optional :class:`MujocoPhysics` configuration override. Defaults to ``None``.
         obs_fields: Optional mapping from observation field name to per-field transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
+        render: Whether to enable camera rendering and emit ``"render"`` observations.
+            Defaults to ``True``.
     """
 
     obs_keys: tuple[str, ...] = ("render", "state:hand", "state:obj")
@@ -57,6 +58,7 @@ class AdroitHandEnv(MujocoEnv):
         task: str = "door",
         physics: MujocoPhysics | None = None,
         obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
+        render: bool = True,
     ) -> None:
         gym.register_envs(gymnasium_robotics)
 
@@ -69,18 +71,14 @@ class AdroitHandEnv(MujocoEnv):
 
         env = gym.make(
             AVAILABLE_TASKS[task_key],
-            render_mode="rgb_array",
+            render_mode="rgb_array" if render else None,
         )
-        super().__init__(env, physics=physics, obs_fields=obs_fields)
+        super().__init__(env, physics=physics, obs_fields=obs_fields, render=render)
 
-    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+    def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))
         n = self._hand_dim
-        return TensorDict(
-            {
-                "render": self._render_frame(),
-                "state:hand": state[:n],
-                "state:obj": state[n:],
-            },
-            batch_size=[],
-        )
+        return {
+            "state:hand": state[:n],
+            "state:obj": state[n:],
+        }

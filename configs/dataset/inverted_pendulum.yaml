@@ -16,6 +16,7 @@ data_module:
     env:
       _target_: wiskers.envs.inverted_pendulum.env.InvertedPendulumEnv
       reset_noise_scale: 0.01
+      render: true
       physics:
         _target_: wiskers.envs.mujoco_env.MujocoPhysics
         gravity: null

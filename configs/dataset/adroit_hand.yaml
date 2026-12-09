@@ -16,6 +16,7 @@ data_module:
     env:
       _target_: wiskers.envs.adroit_hand.env.AdroitHandEnv
       task: door
+      render: true
       physics:
         _target_: wiskers.envs.mujoco_env.MujocoPhysics
         gravity: [0.0, 0.0, 0.0]

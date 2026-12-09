@@ -63,7 +63,8 @@ class GymEnv:
     def _apply_obs_transforms(self, obs: TensorDict) -> TensorDict:
         """Apply any configured per-field transforms to ``obs``."""
         for key, fn in self._obs_transforms.items():
-            obs[key] = fn(obs[key])
+            if key in obs.keys():
+                obs[key] = fn(obs[key])
         return obs
 
     def _process_obs(self, raw_obs: Any) -> TensorDict:

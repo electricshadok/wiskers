@@ -10,6 +10,7 @@ import gymnasium as gym
 import mujoco
 import numpy as np
 import torch
+from tensordict import TensorDict
 
 from wiskers.envs.gym_env import GymEnv, ObsFieldTransform
 
@@ -66,6 +67,9 @@ class MujocoEnv(GymEnv):
             the environment's nominal XML physics. Defaults to ``None``.
         obs_fields: Optional mapping from observation field name to per-field transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
+        render: Whether to initialize MuJoCo camera rendering and include ``"render"``
+            observations. Setting ``False`` skips OpenGL renderer setup for faster
+            state-only rollouts. Defaults to ``True``.
     """
 
     def __init__(
@@ -73,8 +77,10 @@ class MujocoEnv(GymEnv):
         env: gym.Env,
         physics: MujocoPhysics | None = None,
         obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
+        render: bool = True,
     ) -> None:
         super().__init__(env, obs_fields=obs_fields)
+        self.render = render
 
         mj_model = self.model
         self._nominal_gravity: np.ndarray = mj_model.opt.gravity.copy()
@@ -136,6 +142,16 @@ class MujocoEnv(GymEnv):
         )
         mujoco.mj_setConst(mj_model, self.data)
         self._physics = physics
+
+    def _state_obs(self, raw_obs: Any) -> dict[str, torch.Tensor]:
+        """Extract non-visual state tensors from ``raw_obs``."""
+        return {}
+
+    def _process_obs(self, raw_obs: Any) -> TensorDict:
+        data = self._state_obs(raw_obs)
+        if self.render:
+            data["render"] = self._render_frame()
+        return TensorDict(data, batch_size=[])
 
     def _render_frame(self) -> torch.Tensor:
         """Render an RGB frame from the underlying MuJoCo env as a ``uint8`` tensor."""

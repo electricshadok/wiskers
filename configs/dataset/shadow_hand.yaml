@@ -17,6 +17,7 @@ data_module:
       _target_: wiskers.envs.shadow_hand.env.ShadowHandEnv
       task: block
       show_target: false
+      render: true
       physics:
         _target_: wiskers.envs.mujoco_env.MujocoPhysics
         gravity: null
