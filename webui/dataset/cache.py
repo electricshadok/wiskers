@@ -28,7 +28,7 @@ def get_config_files() -> list[str]:
 
 
 def get_buffer_cache_path(config_path: str) -> Path:
-    """Return the cached ReplayBuffer file path for a given dataset config."""
+    """Return the cached episodes file path for a given dataset config."""
     stem = Path(config_path).stem.lower()
     return CACHE_DIR / f"{stem}_buffer.pt"
 
@@ -84,7 +84,7 @@ def prepare_config(config_path: str, force: bool = False) -> tuple[Path, Path]:
         data_module = instantiate(config.data_module, _convert_="all")
         try:
             data_module.setup("fit")
-            torch.save(data_module.buffer, buffer_path)
+            torch.save(list(data_module.buffer), buffer_path)
             print(f"[prepare_ui] Saved {len(data_module.buffer)} episodes to {buffer_path}")
 
             if need_sweep:

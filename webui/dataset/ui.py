@@ -37,11 +37,12 @@ def load_data_module(config_path: str) -> TrajectoryDataModule:
     if not cache_path.exists():
         run_prepare_ui(config_path, force=False)
 
+    episodes = torch.load(cache_path, weights_only=False)
+
     config = apply_ui_overrides(load_config(config_path))
     data_module = instantiate(config.data_module, _convert_="all")
-    sampler = data_module.buffer.sampler
-    data_module.buffer = torch.load(cache_path, weights_only=False)
-    data_module.buffer.sampler = sampler
+    for ep in episodes:
+        data_module.buffer.add(ep)
     try:
         data_module.setup("fit")
     finally:
