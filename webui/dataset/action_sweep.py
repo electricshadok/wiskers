@@ -7,14 +7,14 @@ from tensordict import TensorDict
 
 from wiskers.data.episode import Episode
 from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
-from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.protocol import Env
 
 
 SWEEP_NUM_STEPS = 10
 
 
 def _rollout_actions(
-    env: GymEnv,
+    env: Env,
     actions: list[torch.Tensor],
     seed: int,
 ) -> Episode:
@@ -46,7 +46,7 @@ def _rollout_actions(
 
 
 def collect_action_sweep(
-    env: GymEnv,
+    env: Env,
     num_steps: int = SWEEP_NUM_STEPS,
     seed: int = 0,
 ) -> list[Episode]:

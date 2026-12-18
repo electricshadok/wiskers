@@ -9,7 +9,7 @@ from wiskers.data.buffer import RolloutBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
-from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.protocol import Env
 from wiskers.pipeline.backends import InferenceBackend
 from wiskers.pipeline.config import load_config
 
@@ -59,7 +59,7 @@ class PlayCLI:
         model = self.load_model(checkpoint_path)
         controller = self._resolve_controller(model)
 
-        env: GymEnv = instantiate(self.config.data_module.collector.env, _convert_="all")
+        env: Env = instantiate(self.config.data_module.collector.env, _convert_="all")
         transform: EpisodeToTensor = instantiate(self.config.transform, _convert_="all")
         episodes = num_episodes if num_episodes is not None else int(self.config.get("eval_episodes", 5))
         steps = max_steps if max_steps is not None else int(self.config.data_module.collector.max_steps)

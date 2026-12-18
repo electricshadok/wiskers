@@ -6,7 +6,7 @@
 
 ## Repository & `wiskers/` Architecture
 - **`wiskers/metrics.py`**: Standalone utilities — VQ codebook metrics (`codebook_usage_metrics`).
-- **`wiskers/envs/`**: Torch-first Gymnasium environment wrappers (`GymEnv` in `gym_env.py`, `MujocoEnv` / `MujocoPhysics` in `mujoco_env.py`, `ActionSpec` in `action_spec.py`, `ResizeUint8` in `utils.py`) and per-environment packages (`adroit_hand/`, `breakout/`, `car_racing/`, `franka_kitchen/`, `inverted_pendulum/`, `shadow_hand/`) with env implementations + env-specific policies. Environments emit flat `TensorDict` observations (e.g., `"render"`, `"ram"`, `"state:*"`).
+- **`wiskers/envs/`**: Torch-first environment contract (`Env` protocol in `protocol.py`), Gymnasium/MuJoCo adapters (`GymEnv` in `gym_env.py`, `MujocoEnv` / `MujocoPhysics` in `mujoco_env.py`, `ActionSpec` in `action_spec.py`, `ResizeUint8` in `utils.py`), and per-environment packages (`adroit_hand/`, `breakout/`, `car_racing/`, `franka_kitchen/`, `inverted_pendulum/`, `shadow_hand/`) with env implementations + env-specific policies. Environments emit flat `TensorDict` observations (e.g., `"render"`, `"ram"`, `"state:*"`).
 - **`wiskers/controllers/`**: Rollout action selection interfaces and implementations:
   - `protocol.py`: `Controller` protocol (`action_spec: ActionSpec`, `obs: TensorDict, step -> action Tensor`) and `validate_controller(controller, action_spec)`.
   - `policy.py`: Base rollout policies (`Policy`, `DiscretePolicy`, `ContinuousPolicy`, `RandomPolicy`) parameterized by `action_spec: ActionSpec`, mapping `obs: TensorDict` to 1D action `torch.Tensor`s.
@@ -17,7 +17,7 @@
   - `buffer.py`: `Buffer`, `ReplayBuffer`, `RolloutBuffer`.
   - `sampler.py`: Chunk sampling strategies (`TrajectorySampler`, `UniformChunkSampler`, `RecencyWeightedSampler`, `SamplerWithoutReplacement`).
   - `transforms.py`: Episode preprocessing (`EpisodeToTensor`).
-  - `collector.py`: `Collector` rolling out a `GymEnv` + `Controller` into a `Buffer`.
+  - `collector.py`: `Collector` rolling out an `Env` + `Controller` into a `Buffer`.
   - `dataset.py` & `datamodule.py`: PyTorch `TrajectoryDataset` (`IterableDataset`) and `TrajectoryDataModule`.
 - **`wiskers/nn/` (Pure PyTorch only)**:
   - Composable `torch.nn.Module` building blocks (`attention/`, `conv/`, `heads.py`, `losses.py`, `norm.py`, `quantizer.py`) and paper-specific world-model modules (`wm/planet/`, `wm/world_models/`).

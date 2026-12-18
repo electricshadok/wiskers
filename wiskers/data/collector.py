@@ -11,12 +11,12 @@ from wiskers.controllers.protocol import Controller, validate_controller
 from wiskers.data.buffer import Buffer
 from wiskers.data.episode import Episode
 from wiskers.data.transforms import EpisodeToTensor
-from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.protocol import Env
 
 
 class Collector:
     """
-    Rollout collector that gathers episodes from a GymEnv using a Controller
+    Rollout collector that gathers episodes from an Env using a Controller
     (e.g. a Policy or Planner) and stores them in a Buffer as CPU PyTorch tensors.
 
     Guarantees:
@@ -27,7 +27,7 @@ class Collector:
           PyTorch tensors to the controller.
 
     Args:
-        env (GymEnv): The PyTorch-wrapped Gymnasium environment instance.
+        env (Env): Environment instance implementing the ``Env`` protocol.
         controller (Controller): Controller instance implementing ``Controller`` (``Policy`` or ``Planner``).
         transform (EpisodeToTensor): Transform used to convert raw ``uint8``
             observations into normalized ``torch.Tensor`` before passing them to ``controller``.
@@ -40,7 +40,7 @@ class Collector:
 
     def __init__(
         self,
-        env: GymEnv,
+        env: Env,
         controller: Controller,
         transform: EpisodeToTensor,
         num_episodes: int = 10,
