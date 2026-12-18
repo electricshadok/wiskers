@@ -29,6 +29,7 @@ dependencies = [
     "onnxruntime",
     "swig",
     "ale-py",
+    "h5py>=3.16.0",
 ]
 
 [project.optional-dependencies]
