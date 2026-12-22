@@ -2,13 +2,13 @@
 InvertedPendulum-v5 MuJoCo environment with visual camera observations.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import gymnasium as gym
 import numpy as np
 import torch
 
-from wiskers.envs.gym_env import ObsFieldTransform
+from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 
 
@@ -17,7 +17,7 @@ class InvertedPendulumEnv(MujocoEnv):
     InvertedPendulum-v5 environment emitting multi-modal TensorDict observations.
 
     Observation keys (batch_size=[]):
-        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``render=True``).
+        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
         - ``"state:qpos"`` (float32[2]): ``[cart_pos (m), pole_angle (rad)]``.
         - ``"state:qvel"`` (float32[2]): ``[cart_vel (m/s), pole_angular_vel (rad/s)]``.
 
@@ -25,34 +25,34 @@ class InvertedPendulumEnv(MujocoEnv):
         https://gymnasium.farama.org/environments/mujoco/inverted_pendulum/
 
     Args:
+        obs_keys: Non-empty subset of ``available_obs_keys`` to emit.
         reset_noise_scale: Scale of uniform random perturbations added to initial
             positions and velocities on reset. Must be non-negative. Defaults to ``0.01``.
         physics: Optional :class:`MujocoPhysics` configuration override. Defaults to ``None``.
-        obs_fields: Optional mapping from observation field name to per-field transform
+        obs_transforms: Optional mapping from observation key to pre-buffer transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
-        render: Whether to enable camera rendering and emit ``"render"`` observations.
-            Defaults to ``True``.
     """
 
-    obs_keys: tuple[str, ...] = ("render", "state:qpos", "state:qvel")
+    available_obs_keys: tuple[str, ...] = ("render", "state:qpos", "state:qvel")
 
     def __init__(
         self,
+        obs_keys: Sequence[str],
         reset_noise_scale: float = 0.01,
         physics: MujocoPhysics | None = None,
-        obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
-        render: bool = True,
+        obs_transforms: Mapping[str, ObsTransform | None] | None = None,
     ) -> None:
         if reset_noise_scale < 0:
             raise ValueError(f"reset_noise_scale must be non-negative, got {reset_noise_scale}.")
 
         self.reset_noise_scale = reset_noise_scale
+        resolved_keys = self._resolve_obs_keys(obs_keys)
         env = gym.make(
             "InvertedPendulum-v5",
-            render_mode="rgb_array" if render else None,
+            render_mode="rgb_array" if "render" in resolved_keys else None,
             reset_noise_scale=reset_noise_scale,
         )
-        super().__init__(env, physics=physics, obs_fields=obs_fields, render=render)
+        super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
     def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))

@@ -117,20 +117,31 @@ def test_env_policies_inherit_from_policy():
     assert shadow_pol(dummy_obs, step=0).shape == (20,)
 
 
+class _WrapEnv(GymEnv):
+    available_obs_keys = ("render",)
+
+    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+        return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+
+
 def test_collector_policy_env_validation():
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
 
-    discrete_env = GymEnv(_DummyEnv(gym.spaces.Discrete(4)))
-    discrete_5_env = GymEnv(_DummyEnv(gym.spaces.Discrete(5)))
-    car_racing_box_env = GymEnv(
+    discrete_env = _WrapEnv(_DummyEnv(gym.spaces.Discrete(4)), obs_keys=["render"])
+    discrete_5_env = _WrapEnv(_DummyEnv(gym.spaces.Discrete(5)), obs_keys=["render"])
+    car_racing_box_env = _WrapEnv(
         _DummyEnv(
             gym.spaces.Box(
                 low=np.array([-1.0, 0.0, 0.0], dtype=np.float32),
                 high=np.array([1.0, 1.0, 1.0], dtype=np.float32),
             )
-        )
+        ),
+        obs_keys=["render"],
     )
-    symmetric_box_env = GymEnv(_DummyEnv(gym.spaces.Box(-1.0, 1.0, shape=(3,), dtype=np.float32)))
+    symmetric_box_env = _WrapEnv(
+        _DummyEnv(gym.spaces.Box(-1.0, 1.0, shape=(3,), dtype=np.float32)),
+        obs_keys=["render"],
+    )
 
     # Discrete env with Continuous policy -> ValueError
     with pytest.raises(ValueError, match="does not match environment action_spec"):
@@ -171,7 +182,7 @@ def test_controller_protocol_supports_policy_and_custom_planner():
     assert isinstance(CarRacingRandomPolicy(), Controller)
 
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
-    env = GymEnv(_DummyEnv(gym.spaces.Box(-1.0, 1.0, shape=(3,), dtype=np.float32)))
+    env = _WrapEnv(_DummyEnv(gym.spaces.Box(-1.0, 1.0, shape=(3,), dtype=np.float32)), obs_keys=["render"])
     collector = Collector(env=env, controller=planner, transform=transform, num_episodes=1, max_steps=3, verbose=False)
     ep = collector.collect_one_episode()
 

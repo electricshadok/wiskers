@@ -10,7 +10,7 @@ import gymnasium_robotics
 import numpy as np
 import torch
 
-from wiskers.envs.gym_env import ObsFieldTransform
+from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 from wiskers.envs.utils import patch_mujoco_joint_eq
 
@@ -31,7 +31,7 @@ class FrankaKitchenEnv(MujocoEnv):
     FrankaKitchen-v1 environment emitting multi-modal TensorDict observations.
 
     Observation keys (batch_size=[]):
-        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``render=True``).
+        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
         - ``"state:robot_qpos"`` (float32[9]): ``observation[0:9]`` — 7 Panda arm joint
           angles (rad) + 2 gripper finger translations (m).
         - ``"state:robot_qvel"`` (float32[9]): ``observation[9:18]`` — 7 Panda arm joint
@@ -49,22 +49,27 @@ class FrankaKitchenEnv(MujocoEnv):
         https://robotics.farama.org/envs/franka_kitchen/franka_kitchen/
 
     Args:
+        obs_keys: Non-empty subset of ``available_obs_keys`` to emit.
         tasks_to_complete: Subtasks for the robot to complete. Defaults to ``('microwave',)``.
         physics: Optional :class:`MujocoPhysics` configuration override. Defaults to ``None``.
-        obs_fields: Optional mapping from observation field name to per-field transform
+        obs_transforms: Optional mapping from observation key to pre-buffer transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
-        render: Whether to enable camera rendering and emit ``"render"`` observations.
-            Defaults to ``True``.
     """
 
-    obs_keys: tuple[str, ...] = ("render", "state:robot_qpos", "state:robot_qvel", "state:obj_qpos", "state:obj_qvel")
+    available_obs_keys: tuple[str, ...] = (
+        "render",
+        "state:robot_qpos",
+        "state:robot_qvel",
+        "state:obj_qpos",
+        "state:obj_qvel",
+    )
 
     def __init__(
         self,
+        obs_keys: Sequence[str],
         tasks_to_complete: Sequence[str] | None = ("microwave",),
         physics: MujocoPhysics | None = None,
-        obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
-        render: bool = True,
+        obs_transforms: Mapping[str, ObsTransform | None] | None = None,
     ) -> None:
         patch_mujoco_joint_eq()
         gym.register_envs(gymnasium_robotics)
@@ -74,12 +79,13 @@ class FrankaKitchenEnv(MujocoEnv):
             if task not in AVAILABLE_TASKS:
                 raise ValueError(f"Unknown task '{task}'. Available tasks: {list(AVAILABLE_TASKS)}")
 
+        resolved_keys = self._resolve_obs_keys(obs_keys)
         env = gym.make(
             "FrankaKitchen-v1",
             tasks_to_complete=tasks,
-            render_mode="rgb_array" if render else None,
+            render_mode="rgb_array" if "render" in resolved_keys else None,
         )
-        super().__init__(env, physics=physics, obs_fields=obs_fields, render=render)
+        super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
     def _state_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))

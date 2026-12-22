@@ -44,8 +44,11 @@ def apply_ui_overrides(config: Any) -> Any:
     config.data_module.collector.num_episodes = NUM_EPISODES
     config.data_module.collector.max_steps = MAX_STEPS
     config.data_module.collector.min_steps = min(MIN_STEPS, int(config.data_module.collector.min_steps))
-    if "obs_fields" in config.data_module.collector.env and "render" in config.data_module.collector.env.obs_fields:
-        config.data_module.collector.env.obs_fields.render = None
+    if (
+        "obs_transforms" in config.data_module.collector.env
+        and "render" in config.data_module.collector.env.obs_transforms
+    ):
+        config.data_module.collector.env.obs_transforms.render = None
     config.data_module.buffer.sampler.num_steps = min(
         SAMPLER_NUM_STEPS, int(config.data_module.buffer.sampler.num_steps)
     )

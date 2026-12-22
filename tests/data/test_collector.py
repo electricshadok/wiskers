@@ -81,9 +81,16 @@ class DummyContinuousEnv(gym.Env):
         return obs, reward, terminated, truncated, {}
 
 
+class DummyGymWrapper(GymEnv):
+    available_obs_keys = ("render",)
+
+    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+        return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+
+
 def test_collector_collect_one_episode_no_args():
     """collect_one_episode takes no parameters and uses self.env, self.policy, self.max_steps."""
-    env = GymEnv(DummyDiscreteEnv(step_limit=8))
+    env = DummyGymWrapper(DummyDiscreteEnv(step_limit=8), obs_keys=["render"])
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=DummyPolicy(), transform=transform, max_steps=20, verbose=False)
     episode = collector.collect_one_episode()
@@ -127,7 +134,7 @@ def test_collector_terminated_and_truncated_distinction():
             truncated = self.step_count >= 5
             return np.ones((16, 16, 3), dtype=np.uint8), 1.0, terminated, truncated, {}
 
-    env = GymEnv(TruncatedEnv())
+    env = DummyGymWrapper(TruncatedEnv(), obs_keys=["render"])
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=DummyPolicy(), transform=transform, max_steps=20, verbose=False)
     episode = collector.collect_one_episode()
@@ -142,7 +149,7 @@ def test_collector_terminated_and_truncated_distinction():
 
 def test_collector_max_steps_clamping():
     """Collector clamps rollouts at max_steps if environment does not terminate earlier."""
-    env = GymEnv(DummyDiscreteEnv(step_limit=50))
+    env = DummyGymWrapper(DummyDiscreteEnv(step_limit=50), obs_keys=["render"])
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=DummyPolicy(), transform=transform, max_steps=12, verbose=False)
     episode = collector.collect_one_episode()
@@ -164,7 +171,7 @@ def test_collector_min_steps_filtering():
             self.step_limit = 3 if self.resets % 2 == 1 else 15
             return super().reset(seed=seed)
 
-    env = GymEnv(FlakyEnv())
+    env = DummyGymWrapper(FlakyEnv(), obs_keys=["render"])
     buffer = ReplayBuffer(storage=ListStorage(max_size=10))
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(
@@ -186,7 +193,7 @@ def test_collector_min_steps_filtering():
 
 def test_collector_continuous_actions():
     """Collector properly formats continuous array actions."""
-    env = GymEnv(DummyContinuousEnv(step_limit=6))
+    env = DummyGymWrapper(DummyContinuousEnv(step_limit=6), obs_keys=["render"])
     buffer = ReplayBuffer(storage=ListStorage(max_size=5))
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(
@@ -206,7 +213,7 @@ def test_collector_continuous_actions():
 
 def test_collector_collect_one_episode_with_idx():
     """collect_one_episode accepts an explicit episode_idx parameter."""
-    env = GymEnv(DummyDiscreteEnv(step_limit=4))
+    env = DummyGymWrapper(DummyDiscreteEnv(step_limit=4), obs_keys=["render"])
     transform = EpisodeToTensor(render_shape=(3, 16, 16), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=DummyPolicy(), transform=transform, seed=10, max_steps=20, verbose=False)
     ep0 = collector.collect_one_episode(episode_idx=0)
@@ -221,7 +228,8 @@ def test_collector_hydra_instantiation():
         {
             "_target_": "wiskers.data.collector.Collector",
             "env": {
-                "_target_": "wiskers.envs.gym_env.GymEnv",
+                "_target_": "tests.data.test_collector.DummyGymWrapper",
+                "obs_keys": ["render"],
                 "env": {
                     "_target_": "tests.data.test_collector.DummyDiscreteEnv",
                     "step_limit": 20,
@@ -257,12 +265,7 @@ def test_collector_with_transform(monkeypatch):
             seen_obs.append(obs)
             return torch.tensor([0], dtype=torch.long)
 
-    env = GymEnv(DummyDiscreteEnv(step_limit=4))
-    monkeypatch.setattr(
-        env,
-        "_process_obs",
-        lambda raw_obs: TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[]),
-    )
+    env = DummyGymWrapper(DummyDiscreteEnv(step_limit=4), obs_keys=["render"])
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(-1.0, 1.0))
     collector = Collector(
         env=env,

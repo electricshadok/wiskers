@@ -2,7 +2,7 @@
 Shadow Dexterous Hand environments with visual camera observations.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import gymnasium as gym
@@ -10,7 +10,7 @@ import gymnasium_robotics
 import numpy as np
 import torch
 
-from wiskers.envs.gym_env import ObsFieldTransform
+from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 from wiskers.envs.utils import patch_mujoco_joint_eq
 
@@ -28,7 +28,7 @@ class ShadowHandEnv(MujocoEnv):
     Shadow Dexterous Hand environment emitting multi-modal TensorDict observations.
 
     Observation keys (batch_size=[]):
-        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``render=True``).
+        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
         - ``"state:hand_qpos"`` (float32[24]): Hand and wrist joint angles.
         - ``"state:hand_qvel"`` (float32[24]): Hand and wrist joint velocities.
         - ``"state:obj_qvel"`` (float32[6]): Object linear/angular velocity (manipulation tasks only).
@@ -39,23 +39,22 @@ class ShadowHandEnv(MujocoEnv):
         https://robotics.farama.org/envs/shadow_dexterous_hand/
 
     Args:
+        obs_keys: Non-empty subset of ``available_obs_keys`` to emit.
         task: Shadow Hand task ('reach', 'block', 'egg', 'pen'). Defaults to 'block'.
         show_target: Whether to render the translucent goal/target overlay in camera frames.
             Defaults to ``False``.
         physics: Optional :class:`MujocoPhysics` configuration override. Defaults to ``None``.
-        obs_fields: Optional mapping from observation field name to per-field transform
+        obs_transforms: Optional mapping from observation key to pre-buffer transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
-        render: Whether to enable camera rendering and emit ``"render"`` observations.
-            Defaults to ``True``.
     """
 
     def __init__(
         self,
+        obs_keys: Sequence[str],
         task: str = "block",
         show_target: bool = False,
         physics: MujocoPhysics | None = None,
-        obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
-        render: bool = True,
+        obs_transforms: Mapping[str, ObsTransform | None] | None = None,
     ) -> None:
         patch_mujoco_joint_eq()
         gym.register_envs(gymnasium_robotics)
@@ -67,7 +66,7 @@ class ShadowHandEnv(MujocoEnv):
         self.task = task_key
         self.show_target = show_target
         if task_key == "reach":
-            self.obs_keys: tuple[str, ...] = (
+            self.available_obs_keys: tuple[str, ...] = (
                 "render",
                 "state:hand_qpos",
                 "state:hand_qvel",
@@ -75,7 +74,7 @@ class ShadowHandEnv(MujocoEnv):
                 "state:desired_goal",
             )
         else:
-            self.obs_keys = (
+            self.available_obs_keys = (
                 "render",
                 "state:hand_qpos",
                 "state:hand_qvel",
@@ -84,13 +83,15 @@ class ShadowHandEnv(MujocoEnv):
                 "state:desired_goal",
             )
 
+        resolved_keys = self._resolve_obs_keys(obs_keys)
+        want_render = "render" in resolved_keys
         env = gym.make(
             AVAILABLE_TASKS[task_key],
-            render_mode="rgb_array" if render else None,
+            render_mode="rgb_array" if want_render else None,
         )
-        super().__init__(env, physics=physics, obs_fields=obs_fields, render=render)
+        super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
-        if render and not show_target:
+        if want_render and not show_target:
             self._hide_target_visuals()
 
     def _hide_target_visuals(self) -> None:

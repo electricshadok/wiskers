@@ -29,13 +29,16 @@ def mock_mujoco_renderer(monkeypatch):
 
 @pytest.fixture
 def inverted_pendulum_env():
-    env = InvertedPendulumEnv(obs_fields={"render": ResizeUint8((64, 64))})
+    env = InvertedPendulumEnv(
+        obs_keys=InvertedPendulumEnv.available_obs_keys,
+        obs_transforms={"render": ResizeUint8((64, 64))},
+    )
     yield env
     env.close()
 
 
 def test_inverted_pendulum_env_observation_shape():
-    env = InvertedPendulumEnv()
+    env = InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys)
     try:
         assert isinstance(env.action_spec, BoundedActionSpec)
         assert torch.equal(env.action_spec.low, torch.tensor([-3.0], dtype=torch.float32))
@@ -94,7 +97,7 @@ def test_inverted_pendulum_state_dimensions_match_gymnasium_spec(inverted_pendul
 
 
 def test_inverted_pendulum_reset_noise_scale():
-    env = InvertedPendulumEnv(reset_noise_scale=0.0)
+    env = InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys, reset_noise_scale=0.0)
     try:
         obs, _ = env.reset(seed=42)
         assert torch.all(obs["state:qpos"] == 0.0)
@@ -103,7 +106,7 @@ def test_inverted_pendulum_reset_noise_scale():
         env.close()
 
     with pytest.raises(ValueError, match="reset_noise_scale must be non-negative"):
-        InvertedPendulumEnv(reset_noise_scale=-0.1)
+        InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys, reset_noise_scale=-0.1)
 
 
 def test_inverted_pendulum_neural_policy():

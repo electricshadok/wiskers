@@ -29,15 +29,32 @@ def mock_mujoco_renderer(monkeypatch):
     )
 
 
+BLOCK_OBS_KEYS = (
+    "render",
+    "state:hand_qpos",
+    "state:hand_qvel",
+    "state:obj_qvel",
+    "state:achieved_goal",
+    "state:desired_goal",
+)
+REACH_OBS_KEYS = (
+    "render",
+    "state:hand_qpos",
+    "state:hand_qvel",
+    "state:achieved_goal",
+    "state:desired_goal",
+)
+
+
 @pytest.fixture
 def shadow_env():
-    env = ShadowHandEnv(task="block", obs_fields={"render": ResizeUint8((64, 64))})
+    env = ShadowHandEnv(obs_keys=BLOCK_OBS_KEYS, task="block", obs_transforms={"render": ResizeUint8((64, 64))})
     yield env
     env.close()
 
 
 def test_shadow_hand_env_observation_shape():
-    env = ShadowHandEnv(task="block")
+    env = ShadowHandEnv(obs_keys=BLOCK_OBS_KEYS, task="block")
     try:
         obs, _ = env.reset(seed=42)
         assert isinstance(obs, TensorDict)
@@ -85,7 +102,8 @@ def test_shadow_hand_state_dimensions_match_farama_spec(
     goal_dim: int,
     has_obj_qvel: bool,
 ):
-    env = ShadowHandEnv(task=task)
+    obs_keys = REACH_OBS_KEYS if task == "reach" else BLOCK_OBS_KEYS
+    env = ShadowHandEnv(obs_keys=obs_keys, task=task)
     try:
         raw_obs, _ = env._gym_env.reset(seed=42)
         expected_obs = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))
@@ -116,7 +134,7 @@ def test_shadow_hand_state_dimensions_match_farama_spec(
 
 def test_shadow_hand_env_invalid_task():
     with pytest.raises(ValueError, match="Unknown task"):
-        ShadowHandEnv(task="non_existent_task")
+        ShadowHandEnv(obs_keys=BLOCK_OBS_KEYS, task="non_existent_task")
 
 
 def test_shadow_hand_available_tasks():
@@ -223,8 +241,8 @@ def test_shadow_policies_share_action_contract(shadow_env):
 
 
 def test_shadow_hand_show_target_option():
-    env_hidden = ShadowHandEnv(task="block", show_target=False)
-    env_shown = ShadowHandEnv(task="block", show_target=True)
+    env_hidden = ShadowHandEnv(obs_keys=BLOCK_OBS_KEYS, task="block", show_target=False)
+    env_shown = ShadowHandEnv(obs_keys=BLOCK_OBS_KEYS, task="block", show_target=True)
     try:
         m_hidden = env_hidden._gym_env.unwrapped.model
         m_shown = env_shown._gym_env.unwrapped.model

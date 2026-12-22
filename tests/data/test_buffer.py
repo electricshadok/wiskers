@@ -377,8 +377,14 @@ def test_collector_with_rollout_buffer():
             self.step_count += 1
             return np.zeros((4, 4, 3), dtype=np.uint8), 1.0, self.step_count >= 5, False, {}
 
+    class _WrapEnv(GymEnv):
+        available_obs_keys = ("render",)
+
+        def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+            return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+
     collector = Collector(
-        env=GymEnv(DummyEnv()),
+        env=_WrapEnv(DummyEnv(), obs_keys=["render"]),
         controller=DummyPolicy(DiscreteActionSpec(n=2)),
         transform=EpisodeToTensor(render_shape=(3, 4, 4), render_range=(0.0, 1.0)),
         num_episodes=2,

@@ -104,6 +104,7 @@ def test_play_cli_rolls_out_controller(tmp_path, monkeypatch):
                 "  collector:",
                 "    env:",
                 "      _target_: wiskers.envs.inverted_pendulum.env.InvertedPendulumEnv",
+                "      obs_keys: [render, \"state:qpos\", \"state:qvel\"]",
                 "    max_steps: 5",
                 "backend:",
                 "  _target_: wiskers.pipeline.backends.SafeTensorInference",

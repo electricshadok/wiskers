@@ -103,7 +103,13 @@ def test_planner_conforms_to_controller_and_tracks_state():
 
 
 def test_planner_works_with_collector():
-    env = GymEnv(_DummyBoxEnv(action_dim=2))
+    class _WrapEnv(GymEnv):
+        available_obs_keys = ("render",)
+
+        def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+            return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+
+    env = _WrapEnv(_DummyBoxEnv(action_dim=2), obs_keys=["render"])
     assert isinstance(env.action_spec, BoundedActionSpec)
     planner = ZeroPlanner(model=DummyDynamicsModel(), action_spec=env.action_spec, horizon=4, num_samples=8)
     transform = EpisodeToTensor(render_shape=(3, 8, 8), render_range=(0.0, 1.0))

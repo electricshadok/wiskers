@@ -16,7 +16,6 @@ data_module:
     env:
       _target_: wiskers.envs.inverted_pendulum.env.InvertedPendulumEnv
       reset_noise_scale: 0.01
-      render: true
       physics:
         _target_: wiskers.envs.mujoco_env.MujocoPhysics
         gravity: null
@@ -24,13 +23,11 @@ data_module:
         friction_scale: null
         mass_scale: null
         damping_scale: null
-      # Optional per-field observation transforms (null = keep raw contiguous torch.Tensor)
-      obs_fields:
+      obs_keys: [render, "state:qpos", "state:qvel"]
+      obs_transforms:
         render:
           _target_: wiskers.envs.utils.ResizeUint8
           size: [64, 64]
-        "state:qpos": null
-        "state:qvel": null
     controller:
       _target_: wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy
       image_size: ${transform.render_shape}

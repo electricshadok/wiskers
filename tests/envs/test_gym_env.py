@@ -22,24 +22,32 @@ class DummyGymEnv(gym.Env):
         return np.ones(self.observation_space.shape, dtype=np.uint8) * 200, 1.0, False, False, {}
 
 
+class _TestGymEnv(GymEnv):
+    available_obs_keys = ("render",)
+
+    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+        return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+
+
 def test_gym_env_reset_and_step():
-    gym_env = GymEnv(DummyGymEnv(shape=(120, 160, 3)))
+    gym_env = _TestGymEnv(DummyGymEnv(shape=(120, 160, 3)), obs_keys=["render"])
 
     obs, info = gym_env.reset(seed=0)
     assert isinstance(obs, TensorDict)
     assert obs.batch_size == torch.Size([])
-    assert list(obs.keys()) == []
+    assert list(obs.keys()) == ["render"]
+    assert obs["render"].shape == (120, 160, 3)
 
     action = torch.tensor([0.5, -0.5], dtype=torch.float32)
     next_obs, reward, term, trunc, info = gym_env.step(action)
     assert isinstance(next_obs, TensorDict)
     assert next_obs.batch_size == torch.Size([])
-    assert list(next_obs.keys()) == []
+    assert list(next_obs.keys()) == ["render"]
     assert reward == 1.0
 
 
 def test_gym_env_builds_action_spec_from_gym_spaces():
-    box_env = GymEnv(DummyGymEnv())
+    box_env = _TestGymEnv(DummyGymEnv(), obs_keys=["render"])
     assert isinstance(box_env.action_spec, BoundedActionSpec)
     assert box_env.action_spec.shape == (2,)
     assert box_env.action_spec.dtype == torch.float32
@@ -51,14 +59,14 @@ def test_gym_env_builds_action_spec_from_gym_spaces():
             self.action_space = gym.spaces.Box(low=0, high=5, shape=(3,), dtype=np.int64)
 
     with pytest.raises(ValueError, match="Unsupported Box action dtype"):
-        GymEnv(IntBoxGymEnv())
+        _TestGymEnv(IntBoxGymEnv(), obs_keys=["render"])
 
     class DiscreteGymEnv(DummyGymEnv):
         def __init__(self):
             super().__init__()
             self.action_space = gym.spaces.Discrete(4)
 
-    disc_env = GymEnv(DiscreteGymEnv())
+    disc_env = _TestGymEnv(DiscreteGymEnv(), obs_keys=["render"])
     assert isinstance(disc_env.action_spec, DiscreteActionSpec)
     assert disc_env.action_spec.n == 4
     assert disc_env.action_spec.contains(disc_env.action_spec.sample())
@@ -69,7 +77,7 @@ def test_gym_env_builds_action_spec_from_gym_spaces():
             self.action_space = gym.spaces.MultiDiscrete([2, 3])
 
     with pytest.raises(ValueError, match="Unsupported action space"):
-        GymEnv(UnsupportedGymEnv())
+        _TestGymEnv(UnsupportedGymEnv(), obs_keys=["render"])
 
 
 def test_patch_mujoco_joint_eq():
@@ -88,18 +96,37 @@ def test_gym_env_context_manager():
             nonlocal closed
             closed = True
 
-    with GymEnv(TrackingEnv()) as wrapped:
+    with _TestGymEnv(TrackingEnv(), obs_keys=["render"]) as wrapped:
         assert isinstance(wrapped, GymEnv)
         assert not closed
     assert closed
 
 
-def test_gym_env_obs_fields_validation():
-    empty_env = GymEnv(DummyGymEnv(), obs_fields={})
+def test_gym_env_obs_keys_and_transforms_validation():
+    with pytest.raises(TypeError, match="not a str"):
+        _TestGymEnv(DummyGymEnv(), obs_keys="render")
+
+    with pytest.raises(ValueError, match="at least one key"):
+        _TestGymEnv(DummyGymEnv(), obs_keys=[])
+
+    with pytest.raises(KeyError, match="unknown"):
+        _TestGymEnv(DummyGymEnv(), obs_keys=["unknown"])
+
+    empty_env = _TestGymEnv(DummyGymEnv(), obs_keys=["render"], obs_transforms={})
     assert empty_env._obs_transforms == {}
 
     with pytest.raises(KeyError, match="unknown"):
-        GymEnv(DummyGymEnv(), obs_fields={"unknown": None})
+        _TestGymEnv(DummyGymEnv(), obs_keys=["render"], obs_transforms={"unknown": None})
+
+    class BrokenGymEnv(GymEnv):
+        available_obs_keys = ("render", "missing")
+
+        def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+            return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+
+    with BrokenGymEnv(DummyGymEnv(), obs_keys=["render", "missing"]) as broken_env:
+        with pytest.raises(KeyError, match="missing"):
+            broken_env.reset(seed=0)
 
 
 def test_resize_uint8():

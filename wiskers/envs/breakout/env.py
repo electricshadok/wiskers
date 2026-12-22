@@ -2,7 +2,7 @@
 ALE/Breakout environment.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import ale_py
 import gymnasium as gym
@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from tensordict import TensorDict
 
-from wiskers.envs.gym_env import GymEnv, ObsFieldTransform
+from wiskers.envs.gym_env import GymEnv, ObsTransform
 
 
 class BreakoutEnv(GymEnv):
@@ -25,26 +25,28 @@ class BreakoutEnv(GymEnv):
         https://ale.farama.org/environments/breakout/
 
     Args:
-        obs_fields: Optional mapping from observation field name to per-field transform
+        obs_keys: Non-empty subset of ``available_obs_keys`` to emit.
+        obs_transforms: Optional mapping from observation key to pre-buffer transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    obs_keys: tuple[str, ...] = ("render", "ram")
+    available_obs_keys: tuple[str, ...] = ("render", "ram")
 
     def __init__(
         self,
-        obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
+        obs_keys: Sequence[str],
+        obs_transforms: Mapping[str, ObsTransform | None] | None = None,
     ) -> None:
         gym.register_envs(ale_py)
-        env = gym.make("ALE/Breakout-v5", render_mode="rgb_array")
-        super().__init__(env, obs_fields=obs_fields)
+        resolved_keys = self._resolve_obs_keys(obs_keys)
+        env = gym.make("ALE/Breakout-v5", render_mode="rgb_array" if "render" in resolved_keys else None)
+        super().__init__(env, obs_keys=resolved_keys, obs_transforms=obs_transforms)
 
     def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
-        ram = self._gym_env.unwrapped.ale.getRAM()
-        return TensorDict(
-            {
-                "render": torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.uint8)),
-                "ram": torch.from_numpy(np.ascontiguousarray(ram, dtype=np.uint8)),
-            },
-            batch_size=[],
-        )
+        data: dict[str, torch.Tensor] = {}
+        if "render" in self.obs_keys:
+            data["render"] = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.uint8))
+        if "ram" in self.obs_keys:
+            ram = self._gym_env.unwrapped.ale.getRAM()
+            data["ram"] = torch.from_numpy(np.ascontiguousarray(ram, dtype=np.uint8))
+        return TensorDict(data, batch_size=[])

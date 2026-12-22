@@ -2,14 +2,14 @@
 AdroitHand-v1 environment with visual camera observations.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import gymnasium as gym
 import gymnasium_robotics
 import numpy as np
 import torch
 
-from wiskers.envs.gym_env import ObsFieldTransform
+from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 
 
@@ -33,7 +33,7 @@ class AdroitHandEnv(MujocoEnv):
     AdroitHand-v1 environment emitting multi-modal TensorDict observations.
 
     Observation keys (batch_size=[]):
-        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``render=True``).
+        - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
         - ``"state:hand"`` (float32[N]): Arm, wrist, and finger joint angles
           (``N=27`` door, ``26`` hammer, ``24`` pen, ``30`` relocate).
         - ``"state:obj"`` (float32[M]): Object/target state and velocities
@@ -43,22 +43,21 @@ class AdroitHandEnv(MujocoEnv):
         https://robotics.farama.org/envs/adroit_hand/
 
     Args:
+        obs_keys: Non-empty subset of ``available_obs_keys`` to emit.
         task: Manipulation task ('door', 'hammer', 'pen', 'relocate'). Defaults to 'door'.
         physics: Optional :class:`MujocoPhysics` configuration override. Defaults to ``None``.
-        obs_fields: Optional mapping from observation field name to per-field transform
+        obs_transforms: Optional mapping from observation key to pre-buffer transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
-        render: Whether to enable camera rendering and emit ``"render"`` observations.
-            Defaults to ``True``.
     """
 
-    obs_keys: tuple[str, ...] = ("render", "state:hand", "state:obj")
+    available_obs_keys: tuple[str, ...] = ("render", "state:hand", "state:obj")
 
     def __init__(
         self,
+        obs_keys: Sequence[str],
         task: str = "door",
         physics: MujocoPhysics | None = None,
-        obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
-        render: bool = True,
+        obs_transforms: Mapping[str, ObsTransform | None] | None = None,
     ) -> None:
         gym.register_envs(gymnasium_robotics)
 
@@ -69,11 +68,12 @@ class AdroitHandEnv(MujocoEnv):
         self.task = task_key
         self._hand_dim = HAND_DIM[task_key]
 
+        resolved_keys = self._resolve_obs_keys(obs_keys)
         env = gym.make(
             AVAILABLE_TASKS[task_key],
-            render_mode="rgb_array" if render else None,
+            render_mode="rgb_array" if "render" in resolved_keys else None,
         )
-        super().__init__(env, physics=physics, obs_fields=obs_fields, render=render)
+        super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
     def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))

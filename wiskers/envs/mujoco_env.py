@@ -12,7 +12,7 @@ import numpy as np
 import torch
 from tensordict import TensorDict
 
-from wiskers.envs.gym_env import GymEnv, ObsFieldTransform
+from wiskers.envs.gym_env import GymEnv, ObsTransform
 
 
 @dataclass(frozen=True)
@@ -63,24 +63,22 @@ class MujocoEnv(GymEnv):
 
     Args:
         env: Underlying MuJoCo Gymnasium environment.
+        obs_keys: Non-empty subset of ``available_obs_keys`` to emit. Including ``"render"``
+            enables MuJoCo camera rendering; omitting it skips OpenGL renderer setup.
         physics: Optional :class:`MujocoPhysics` configuration applied on top of
             the environment's nominal XML physics. Defaults to ``None``.
-        obs_fields: Optional mapping from observation field name to per-field transform
+        obs_transforms: Optional mapping from observation key to pre-buffer transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
-        render: Whether to initialize MuJoCo camera rendering and include ``"render"``
-            observations. Setting ``False`` skips OpenGL renderer setup for faster
-            state-only rollouts. Defaults to ``True``.
     """
 
     def __init__(
         self,
         env: gym.Env,
+        obs_keys: Sequence[str],
         physics: MujocoPhysics | None = None,
-        obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
-        render: bool = True,
+        obs_transforms: Mapping[str, ObsTransform | None] | None = None,
     ) -> None:
-        super().__init__(env, obs_fields=obs_fields)
-        self.render = render
+        super().__init__(env, obs_keys=obs_keys, obs_transforms=obs_transforms)
 
         mj_model = self.model
         self._nominal_gravity: np.ndarray = mj_model.opt.gravity.copy()
@@ -149,7 +147,7 @@ class MujocoEnv(GymEnv):
 
     def _process_obs(self, raw_obs: Any) -> TensorDict:
         data = self._state_obs(raw_obs)
-        if self.render:
+        if "render" in self.obs_keys:
             data["render"] = self._render_frame()
         return TensorDict(data, batch_size=[])
 

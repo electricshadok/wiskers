@@ -2,14 +2,14 @@
 CarRacing-v3 environment.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import torch
 from gymnasium.envs.box2d.car_racing import CarRacing
 from tensordict import TensorDict
 
-from wiskers.envs.gym_env import GymEnv, ObsFieldTransform
+from wiskers.envs.gym_env import GymEnv, ObsTransform
 
 
 class NoZoomCarRacing(CarRacing):
@@ -58,20 +58,23 @@ class CarRacingEnv(GymEnv):
         https://gymnasium.farama.org/environments/box2d/car_racing/
 
     Args:
+        obs_keys: Non-empty subset of ``available_obs_keys`` to emit.
         show_indicators: Whether to render the bottom black HUD bar and score text.
-        obs_fields: Optional mapping from observation field name to per-field transform
+        obs_transforms: Optional mapping from observation key to pre-buffer transform
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    obs_keys: tuple[str, ...] = ("render", "state:car", "state:wheels")
+    available_obs_keys: tuple[str, ...] = ("render", "state:car", "state:wheels")
 
     def __init__(
         self,
+        obs_keys: Sequence[str],
         show_indicators: bool = False,
-        obs_fields: Mapping[str, ObsFieldTransform | None] | None = None,
+        obs_transforms: Mapping[str, ObsTransform | None] | None = None,
     ) -> None:
+        resolved_keys = self._resolve_obs_keys(obs_keys)
         env = NoZoomCarRacing(render_mode="rgb_array", show_indicators=show_indicators)
-        super().__init__(env, obs_fields=obs_fields)
+        super().__init__(env, obs_keys=resolved_keys, obs_transforms=obs_transforms)
 
     def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
         car = self._gym_env.car

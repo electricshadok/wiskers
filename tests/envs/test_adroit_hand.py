@@ -30,13 +30,17 @@ def mock_mujoco_renderer(monkeypatch):
 
 @pytest.fixture
 def adroit_env():
-    env = AdroitHandEnv(task="door", obs_fields={"render": ResizeUint8((64, 64))})
+    env = AdroitHandEnv(
+        obs_keys=AdroitHandEnv.available_obs_keys,
+        task="door",
+        obs_transforms={"render": ResizeUint8((64, 64))},
+    )
     yield env
     env.close()
 
 
 def test_adroit_hand_env_observation_shape():
-    env = AdroitHandEnv(task="door")
+    env = AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task="door")
     obs, info = env.reset(seed=42)
     assert isinstance(obs, TensorDict)
     assert obs.batch_size == torch.Size([])
@@ -80,7 +84,7 @@ def test_adroit_hand_state_dimensions_match_farama_spec(
     obj_dim: int,
     action_dim: int,
 ):
-    env = AdroitHandEnv(task=task)
+    env = AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task=task)
     try:
         assert env._gym_env.observation_space.shape == (raw_dim,)
 
@@ -102,7 +106,7 @@ def test_adroit_hand_state_dimensions_match_farama_spec(
 
 def test_adroit_hand_env_invalid_task():
     with pytest.raises(ValueError, match="Unknown task"):
-        AdroitHandEnv(task="non_existent_task")
+        AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task="non_existent_task")
 
 
 def test_adroit_hand_available_tasks():

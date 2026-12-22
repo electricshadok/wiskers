@@ -97,8 +97,14 @@ def test_random_shooting_invalid_action_spec():
 
 
 def test_random_shooting_collector_integration():
+    class _WrapEnv(GymEnv):
+        available_obs_keys = ("render",)
+
+        def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+            return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+
     torch.manual_seed(0)
-    env = GymEnv(_DummyBoxEnv(action_dim=2))
+    env = _WrapEnv(_DummyBoxEnv(action_dim=2), obs_keys=["render"])
     assert isinstance(env.action_spec, BoundedActionSpec)
     planner = RandomShootingPlanner(
         model=TargetDynamicsModel(torch.tensor([0.5, -0.5])),
