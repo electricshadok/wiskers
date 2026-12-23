@@ -84,8 +84,8 @@ class DummyContinuousEnv(gym.Env):
 class DummyGymWrapper(GymEnv):
     available_obs_keys = ("render",)
 
-    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
-        return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+        return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
 
 
 def test_collector_collect_one_episode_no_args():

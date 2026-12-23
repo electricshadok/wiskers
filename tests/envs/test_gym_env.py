@@ -25,8 +25,8 @@ class DummyGymEnv(gym.Env):
 class _TestGymEnv(GymEnv):
     available_obs_keys = ("render",)
 
-    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
-        return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+        return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
 
 
 def test_gym_env_reset_and_step():
@@ -121,8 +121,8 @@ def test_gym_env_obs_keys_and_transforms_validation():
     class BrokenGymEnv(GymEnv):
         available_obs_keys = ("render", "missing")
 
-        def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
-            return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+        def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+            return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
 
     with BrokenGymEnv(DummyGymEnv(), obs_keys=["render", "missing"]) as broken_env:
         with pytest.raises(KeyError, match="missing"):

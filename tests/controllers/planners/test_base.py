@@ -106,8 +106,8 @@ def test_planner_works_with_collector():
     class _WrapEnv(GymEnv):
         available_obs_keys = ("render",)
 
-        def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
-            return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+        def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+            return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
 
     env = _WrapEnv(_DummyBoxEnv(action_dim=2), obs_keys=["render"])
     assert isinstance(env.action_spec, BoundedActionSpec)

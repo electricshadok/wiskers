@@ -120,8 +120,8 @@ def test_env_policies_inherit_from_policy():
 class _WrapEnv(GymEnv):
     available_obs_keys = ("render",)
 
-    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
-        return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+        return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
 
 
 def test_collector_policy_env_validation():

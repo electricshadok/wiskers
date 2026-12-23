@@ -417,8 +417,8 @@ def test_collector_with_rollout_buffer():
     class _WrapEnv(GymEnv):
         available_obs_keys = ("render",)
 
-        def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
-            return TensorDict({"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}, batch_size=[])
+        def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+            return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
 
     collector = Collector(
         env=_WrapEnv(DummyEnv(), obs_keys=["render"]),

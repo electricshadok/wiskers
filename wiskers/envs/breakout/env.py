@@ -8,7 +8,6 @@ import ale_py
 import gymnasium as gym
 import numpy as np
 import torch
-from tensordict import TensorDict
 
 from wiskers.envs.gym_env import GymEnv, ObsTransform
 
@@ -42,11 +41,11 @@ class BreakoutEnv(GymEnv):
         env = gym.make("ALE/Breakout-v5", render_mode="rgb_array" if "render" in resolved_keys else None)
         super().__init__(env, obs_keys=resolved_keys, obs_transforms=obs_transforms)
 
-    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         data: dict[str, torch.Tensor] = {}
         if "render" in self.obs_keys:
             data["render"] = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.uint8))
         if "ram" in self.obs_keys:
             ram = self._gym_env.unwrapped.ale.getRAM()
             data["ram"] = torch.from_numpy(np.ascontiguousarray(ram, dtype=np.uint8))
-        return TensorDict(data, batch_size=[])
+        return data

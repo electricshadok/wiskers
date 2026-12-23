@@ -10,7 +10,6 @@ import gymnasium as gym
 import mujoco
 import numpy as np
 import torch
-from tensordict import TensorDict
 
 from wiskers.envs.gym_env import GymEnv, ObsTransform
 
@@ -145,11 +144,11 @@ class MujocoEnv(GymEnv):
         """Extract non-visual state tensors from ``raw_obs``."""
         return {}
 
-    def _process_obs(self, raw_obs: Any) -> TensorDict:
+    def _process_obs(self, raw_obs: Any) -> dict[str, torch.Tensor]:
         data = self._state_obs(raw_obs)
         if "render" in self.obs_keys:
             data["render"] = self._render_frame()
-        return TensorDict(data, batch_size=[])
+        return data
 
     def _render_frame(self) -> torch.Tensor:
         """Render an RGB frame from the underlying MuJoCo env as a ``uint8`` tensor."""

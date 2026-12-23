@@ -7,7 +7,6 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import torch
 from gymnasium.envs.box2d.car_racing import CarRacing
-from tensordict import TensorDict
 
 from wiskers.envs.gym_env import GymEnv, ObsTransform
 
@@ -76,28 +75,25 @@ class CarRacingEnv(GymEnv):
         env = NoZoomCarRacing(render_mode="rgb_array", show_indicators=show_indicators)
         super().__init__(env, obs_keys=resolved_keys, obs_transforms=obs_transforms)
 
-    def _process_obs(self, raw_obs: np.ndarray) -> TensorDict:
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         car = self._gym_env.car
         assert car is not None
         hull = car.hull
-        return TensorDict(
-            {
-                "render": torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.uint8)),
-                "state:car": torch.tensor(
-                    [
-                        hull.position[0],
-                        hull.position[1],
-                        hull.angle,
-                        hull.linearVelocity[0],
-                        hull.linearVelocity[1],
-                        hull.angularVelocity,
-                    ],
-                    dtype=torch.float32,
-                ),
-                "state:wheels": torch.tensor(
-                    [*(w.omega for w in car.wheels), car.wheels[0].joint.angle],
-                    dtype=torch.float32,
-                ),
-            },
-            batch_size=[],
-        )
+        return {
+            "render": torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.uint8)),
+            "state:car": torch.tensor(
+                [
+                    hull.position[0],
+                    hull.position[1],
+                    hull.angle,
+                    hull.linearVelocity[0],
+                    hull.linearVelocity[1],
+                    hull.angularVelocity,
+                ],
+                dtype=torch.float32,
+            ),
+            "state:wheels": torch.tensor(
+                [*(w.omega for w in car.wheels), car.wheels[0].joint.angle],
+                dtype=torch.float32,
+            ),
+        }

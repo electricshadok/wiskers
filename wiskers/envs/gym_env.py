@@ -78,17 +78,17 @@ class GymEnv(ABC):
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    def _finalize_obs(self, obs: TensorDict) -> TensorDict:
+    def _finalize_obs(self, obs: dict[str, torch.Tensor]) -> TensorDict:
         """Filter ``obs`` to ``self.obs_keys`` and apply any configured per-field transforms."""
         data = {
             key: (fn(obs[key]) if (fn := self._obs_transforms.get(key)) is not None else obs[key])
             for key in self.obs_keys
         }
-        return TensorDict(data, batch_size=obs.batch_size)
+        return TensorDict(data, batch_size=[])
 
     @abstractmethod
-    def _process_obs(self, raw_obs: Any) -> TensorDict:
-        """Convert a raw Gymnasium observation into a TensorDict with batch_size=[]."""
+    def _process_obs(self, raw_obs: Any) -> dict[str, torch.Tensor]:
+        """Convert a raw Gymnasium observation into a flat dict of tensors."""
         ...
 
     def reset(
