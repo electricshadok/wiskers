@@ -279,6 +279,43 @@ def test_episode_validation_and_slice():
         )
 
 
+def test_episode_signal_dtype_validation():
+    """Episode rejects non-float reward and non-bool terminated/truncated upfront."""
+    obs = TensorDict({"render": torch.zeros(6, 4, 4, 3)}, batch_size=[6])
+    action = torch.randn(5, 2)
+    reward = torch.zeros(5, 1, dtype=torch.float32)
+    flag = torch.zeros(5, 1, dtype=torch.bool)
+
+    for bad_dtype in (torch.int64, torch.bool):
+        with pytest.raises(TypeError, match="reward must be a floating-point tensor"):
+            Episode(
+                obs=obs,
+                action=action,
+                reward=torch.zeros(5, 1, dtype=bad_dtype),
+                terminated=flag,
+                truncated=flag,
+            )
+
+    for bad_dtype in (torch.float32, torch.int64):
+        with pytest.raises(TypeError, match="terminated must be a boolean tensor"):
+            Episode(
+                obs=obs,
+                action=action,
+                reward=reward,
+                terminated=torch.zeros(5, 1, dtype=bad_dtype),
+                truncated=flag,
+            )
+
+    with pytest.raises(TypeError, match="truncated must be a boolean tensor"):
+        Episode(
+            obs=obs,
+            action=action,
+            reward=reward,
+            terminated=flag,
+            truncated=torch.zeros(5, 1, dtype=torch.float32),
+        )
+
+
 def test_episode_obs_views_share_storage():
     """Ensure obs[:-1] and obs[1:] are zero-copy views sharing the exact same underlying memory storage."""
     raw_frames = torch.randint(0, 256, (11, 16, 16, 3), dtype=torch.uint8)

@@ -8,7 +8,7 @@ import torch
 from tensordict import TensorDict
 
 
-def _check_obs_batch_size(obs: Any, T: int) -> None:
+def _check_obs(obs: Any, T: int) -> None:
     """Validate that observation TensorDict has explicit batch_size=[T + 1]."""
     if not isinstance(obs, TensorDict):
         raise TypeError(f"obs must be a TensorDict, got {type(obs).__name__}")
@@ -19,18 +19,29 @@ def _check_obs_batch_size(obs: Any, T: int) -> None:
         )
 
 
-def _check_action_tensor(action: Any, T: int) -> None:
+def _check_action(action: Any, T: int) -> None:
     """Validate that action tensor is 2D with shape (T, action_dim)."""
     if not isinstance(action, torch.Tensor) or action.ndim < 2 or len(action) != T:
         shape_info = getattr(action, "shape", type(action))
         raise ValueError(f"action must be a torch.Tensor with shape ({T}, action_dim), got {shape_info}")
 
 
-def _check_signal_tensor(name: str, tensor: Any, T: int) -> None:
-    """Validate that transition signal tensor (reward, terminated, truncated) has shape (T, 1)."""
-    if not isinstance(tensor, torch.Tensor) or tensor.shape != (T, 1):
-        shape_info = getattr(tensor, "shape", type(tensor))
+def _check_reward(reward: Any, T: int) -> None:
+    """Validate that reward is a floating-point tensor with shape (T, 1)."""
+    if not isinstance(reward, torch.Tensor) or reward.shape != (T, 1):
+        shape_info = getattr(reward, "shape", type(reward))
+        raise ValueError(f"reward must be a torch.Tensor with shape ({T}, 1), got {shape_info}")
+    if not reward.is_floating_point():
+        raise TypeError(f"reward must be a floating-point tensor, got {reward.dtype}")
+
+
+def _check_flag(name: str, flag: Any, T: int) -> None:
+    """Validate that a termination flag (terminated, truncated) is a boolean tensor with shape (T, 1)."""
+    if not isinstance(flag, torch.Tensor) or flag.shape != (T, 1):
+        shape_info = getattr(flag, "shape", type(flag))
         raise ValueError(f"{name} must be a torch.Tensor with shape ({T}, 1), got {shape_info}")
+    if flag.dtype != torch.bool:
+        raise TypeError(f"{name} must be a boolean tensor, got {flag.dtype}")
 
 
 class Episode(TensorDict):
@@ -83,11 +94,11 @@ class Episode(TensorDict):
             truncated (torch.Tensor): Time-limit truncation flags at each transition [T, 1].
         """
         T = len(action)
-        _check_obs_batch_size(obs, T)
-        _check_action_tensor(action, T)
-        _check_signal_tensor("reward", reward, T)
-        _check_signal_tensor("terminated", terminated, T)
-        _check_signal_tensor("truncated", truncated, T)
+        _check_obs(obs, T)
+        _check_action(action, T)
+        _check_reward(reward, T)
+        _check_flag("terminated", terminated, T)
+        _check_flag("truncated", truncated, T)
 
         done = terminated | truncated
 
