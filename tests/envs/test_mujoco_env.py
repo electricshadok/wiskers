@@ -9,6 +9,7 @@ from wiskers.envs.franka_kitchen.env import FrankaKitchenEnv
 from wiskers.envs.gym_env import GymEnv
 from wiskers.envs.inverted_pendulum.env import InvertedPendulumEnv
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
+from wiskers.envs.shadow_hand.env import TASK_OBS_KEYS as SHADOW_HAND_TASK_OBS_KEYS
 from wiskers.envs.shadow_hand.env import ShadowHandEnv
 from wiskers.envs.utils import ResizeUint8
 from wiskers.pipeline.config import load_config
@@ -31,19 +32,11 @@ def test_mujoco_envs_inherit_from_mujoco_env():
 
 
 def test_mujoco_env_default_physics_across_envs():
-    shadow_keys = (
-        "render",
-        "state:hand_qpos",
-        "state:hand_qvel",
-        "state:obj_qvel",
-        "state:achieved_goal",
-        "state:desired_goal",
-    )
     env_factories = (
         lambda: InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys),
         lambda: FrankaKitchenEnv(obs_keys=FrankaKitchenEnv.available_obs_keys, tasks_to_complete=["microwave"]),
         lambda: AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task="door"),
-        lambda: ShadowHandEnv(obs_keys=shadow_keys, task="block"),
+        lambda: ShadowHandEnv(obs_keys=SHADOW_HAND_TASK_OBS_KEYS["block"], task="block"),
     )
     for factory in env_factories:
         with factory() as env:

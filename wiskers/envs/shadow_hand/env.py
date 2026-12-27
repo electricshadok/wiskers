@@ -22,6 +22,28 @@ AVAILABLE_TASKS: dict[str, str] = {
     "pen": "HandManipulatePen-v1",
 }
 
+_REACH_OBS_KEYS: tuple[str, ...] = (
+    "render",
+    "state:hand_qpos",
+    "state:hand_qvel",
+    "state:achieved_goal",
+    "state:desired_goal",
+)
+_MANIPULATE_OBS_KEYS: tuple[str, ...] = (
+    "render",
+    "state:hand_qpos",
+    "state:hand_qvel",
+    "state:obj_qvel",
+    "state:achieved_goal",
+    "state:desired_goal",
+)
+TASK_OBS_KEYS: dict[str, tuple[str, ...]] = {
+    "reach": _REACH_OBS_KEYS,
+    "block": _MANIPULATE_OBS_KEYS,
+    "egg": _MANIPULATE_OBS_KEYS,
+    "pen": _MANIPULATE_OBS_KEYS,
+}
+
 
 class ShadowHandEnv(MujocoEnv):
     """
@@ -65,23 +87,7 @@ class ShadowHandEnv(MujocoEnv):
 
         self.task = task_key
         self.show_target = show_target
-        if task_key == "reach":
-            self.available_obs_keys: tuple[str, ...] = (
-                "render",
-                "state:hand_qpos",
-                "state:hand_qvel",
-                "state:achieved_goal",
-                "state:desired_goal",
-            )
-        else:
-            self.available_obs_keys = (
-                "render",
-                "state:hand_qpos",
-                "state:hand_qvel",
-                "state:obj_qvel",
-                "state:achieved_goal",
-                "state:desired_goal",
-            )
+        self.available_obs_keys: tuple[str, ...] = TASK_OBS_KEYS[task_key]
 
         resolved_keys = self._resolve_obs_keys(obs_keys)
         want_render = "render" in resolved_keys
