@@ -85,7 +85,7 @@ def test_play_cli_rolls_out_controller(tmp_path, monkeypatch):
         lambda self, *args, **kwargs: np.zeros((self.height, self.width, 3), dtype=np.uint8),
     )
 
-    policy = InvertedPendulumNeuralPolicy(image_size=(3, 64, 64))
+    policy = InvertedPendulumNeuralPolicy()
     st_path = tmp_path / "pendulum_policy.safetensors"
     save_model(policy, str(st_path))
 
@@ -110,7 +110,6 @@ def test_play_cli_rolls_out_controller(tmp_path, monkeypatch):
                 "  _target_: wiskers.pipeline.backends.SafeTensorInference",
                 "  model:",
                 "    _target_: wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy",
-                "    image_size: ${transform.render_shape}",
             ]
         )
     )

@@ -99,14 +99,21 @@ def test_env_policies_inherit_from_policy():
     car_pol = CarRacingRandomPolicy()
     adroit_pol = AdroitHandRandomPolicy()
     franka_pol = FrankaKitchenRandomPolicy()
-    pendulum_pol = InvertedPendulumNeuralPolicy(image_size=(3, 64, 64))
+    pendulum_pol = InvertedPendulumNeuralPolicy()
     shadow_pol = ShadowHandRandomPolicy()
 
     for pol in (breakout_pol, car_pol, adroit_pol, franka_pol, pendulum_pol, shadow_pol):
         assert isinstance(pol, Policy)
         pol.reset()
 
-    dummy_obs = TensorDict({"render": torch.zeros((3, 64, 64), dtype=torch.float32)}, batch_size=[])
+    dummy_obs = TensorDict(
+        {
+            "render": torch.zeros((3, 64, 64), dtype=torch.float32),
+            "state:qpos": torch.zeros(2, dtype=torch.float32),
+            "state:qvel": torch.zeros(2, dtype=torch.float32),
+        },
+        batch_size=[],
+    )
     b_act = breakout_pol(dummy_obs, step=0)
     assert isinstance(b_act, torch.Tensor)
     assert b_act.shape == (1,) and b_act.dtype == torch.long

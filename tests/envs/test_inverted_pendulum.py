@@ -110,24 +110,43 @@ def test_inverted_pendulum_reset_noise_scale():
 
 
 def test_inverted_pendulum_neural_policy():
-    image_size = (3, 64, 64)
-    policy = InvertedPendulumNeuralPolicy(image_size=image_size, hidden_size=32, num_layers=2)
+    policy = InvertedPendulumNeuralPolicy(hidden_size=32, num_layers=2)
 
     params = list(policy.parameters())
     assert params and all(p.requires_grad for p in params)
 
-    obs = TensorDict({"render": torch.rand(image_size)}, batch_size=[])
+    obs = TensorDict(
+        {
+            "state:qpos": torch.randn(2, dtype=torch.float32),
+            "state:qvel": torch.randn(2, dtype=torch.float32),
+        },
+        batch_size=[],
+    )
     action = policy(obs, step=0)
     assert isinstance(action, torch.Tensor)
     assert action.shape == (1,)
     assert action.dtype == torch.float32
     assert torch.all(action >= -3.0) and torch.all(action <= 3.0)
 
-    # Backward gradient flow through policy(obs)
+    # Backward gradient flow through evaluate (covers trunk, mean_head, and log_std)
     policy.zero_grad()
     policy.train()
-    policy(obs, step=0).sum().backward()
+    log_prob, entropy = policy.evaluate(obs, action.detach())
+    assert log_prob.shape == (1,) and entropy.shape == (1,)
+    (log_prob.sum() + entropy.sum()).backward()
     assert all(p.grad is not None for p in params)
+
+    # Batched evaluate produces (T, 1) log_prob and entropy
+    obs_seq = TensorDict(
+        {
+            "state:qpos": torch.randn(5, 2, dtype=torch.float32),
+            "state:qvel": torch.randn(5, 2, dtype=torch.float32),
+        },
+        batch_size=[5],
+    )
+    b_log_prob, b_entropy = policy.evaluate(obs_seq, torch.randn(5, 1))
+    assert b_log_prob.shape == (5, 1)
+    assert b_entropy.shape == (5, 1)
 
     # Eval mode is deterministic
     policy.eval()
@@ -146,7 +165,7 @@ def test_inverted_pendulum_policies_share_action_contract(inverted_pendulum_env)
     )
 
     policies = [
-        InvertedPendulumNeuralPolicy(image_size=(3, 64, 64)),
+        InvertedPendulumNeuralPolicy(),
     ]
 
     for policy in policies:
@@ -162,7 +181,7 @@ def test_inverted_pendulum_policies_share_action_contract(inverted_pendulum_env)
 
 
 def test_inverted_pendulum_collector_integration(inverted_pendulum_env):
-    policy = InvertedPendulumNeuralPolicy(image_size=(3, 64, 64))
+    policy = InvertedPendulumNeuralPolicy()
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=inverted_pendulum_env,
@@ -197,6 +216,5 @@ def test_inverted_pendulum_dataset_config():
         cfg.data_module.collector.controller._target_
         == "wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy"
     )
-    assert list(cfg.data_module.collector.controller.image_size) == [3, 64, 64]
     assert cfg.data_module.buffer.sampler.num_steps == 4
     assert cfg.data_module.collector.min_steps == 4

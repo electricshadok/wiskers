@@ -30,7 +30,6 @@ data_module:
           size: [64, 64]
     controller:
       _target_: wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy
-      image_size: ${transform.render_shape}
     transform: ${transform}
     num_episodes: 20
     min_steps: ${data_module.buffer.sampler.num_steps}
