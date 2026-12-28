@@ -1,5 +1,9 @@
+"""
+Policies for CarRacing environment.
+"""
+
 import random
-from typing import Sequence
+from collections.abc import Sequence
 
 import torch
 from tensordict import TensorDict
@@ -9,33 +13,25 @@ from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.nn.heads import ContinuousActor
 
 
-class CarRacingPolicy(ContinuousPolicy):
-    """Base policy for CarRacing. Continuous action space (steering, gas, brake)."""
-
-    def __init__(self) -> None:
-        super().__init__(BoundedActionSpec.from_bounds(low=(-1.0, 0.0, 0.0), high=(1.0, 1.0, 1.0)))
-
-
-class CarRacingRandomPolicy(CarRacingPolicy):
-    """Uniform random exploration for CarRacing."""
-
-    def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
-        return self.action_spec.sample()
-
-
-class CarRacingHeuristicPolicy(CarRacingPolicy):
+class CarRacingHeuristicPolicy(ContinuousPolicy):
     """
     OU-style mean-reverting random steering keeps the car on track.
 
     Internal state:
         steering: smoothed steering angle in [-1, 1], reset to 0.0 at episode start.
+
+    Args:
+        action_spec: Continuous 3D action specification provided by the environment.
     """
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, action_spec: BoundedActionSpec) -> None:
+        super().__init__(action_spec)
+        if action_spec.action_dim != 3:
+            raise ValueError(f"CarRacingHeuristicPolicy expects action_dim=3, got {action_spec.action_dim}.")
         self.steering = 0.0
 
     def reset(self) -> None:
+        super().reset()
         self.steering = 0.0
 
     def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
@@ -43,10 +39,10 @@ class CarRacingHeuristicPolicy(CarRacingPolicy):
         self.steering = max(-1.0, min(1.0, self.steering))
         gas = random.uniform(0.4, 0.8)
         brake = random.uniform(0.0, 0.05)
-        return torch.tensor([self.steering, gas, brake], dtype=torch.float32)
+        return torch.tensor([self.steering, gas, brake], dtype=self.action_spec.dtype)
 
 
-class CarRacingNeuralPolicy(CarRacingPolicy):
+class CarRacingNeuralPolicy(ContinuousPolicy):
     """
     Minimal trainable policy for CarRacing: flattened pixels → MLP → squashed Gaussian.
 
@@ -54,6 +50,7 @@ class CarRacingNeuralPolicy(CarRacingPolicy):
     (-1, 1); gas and brake are rescaled to [0, 1] to match the action space.
 
     Args:
+        action_spec: Continuous 3D action specification provided by the environment.
         image_size: Transformed observation shape ``(C, H, W)``.
         hidden_size: MLP hidden width.
         num_layers: Number of MLP hidden layers.
@@ -61,11 +58,14 @@ class CarRacingNeuralPolicy(CarRacingPolicy):
 
     def __init__(
         self,
+        action_spec: BoundedActionSpec,
         image_size: Sequence[int],
         hidden_size: int = 64,
         num_layers: int = 2,
     ) -> None:
-        super().__init__()
+        super().__init__(action_spec)
+        if action_spec.action_dim != 3:
+            raise ValueError(f"CarRacingNeuralPolicy expects action_dim=3, got {action_spec.action_dim}.")
         c, h, w = image_size
         self.actor = ContinuousActor(
             feat_size=c * h * w,

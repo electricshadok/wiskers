@@ -3,6 +3,7 @@ Modular rollout collector for trajectory-based RL and world models.
 """
 
 import time
+from collections.abc import Callable
 
 import torch
 from tensordict import TensorDict
@@ -11,7 +12,11 @@ from wiskers.controllers.protocol import Controller, validate_controller
 from wiskers.data.buffer import Buffer
 from wiskers.data.episode import Episode
 from wiskers.data.transforms import EpisodeToTensor
+from wiskers.envs.action_spec import ActionSpec
 from wiskers.envs.protocol import Env
+
+
+ControllerFactory = Callable[[ActionSpec], Controller]
 
 
 class Collector:
@@ -28,7 +33,10 @@ class Collector:
 
     Args:
         env (Env): Environment instance implementing the ``Env`` protocol.
-        controller (Controller): Controller instance implementing ``Controller`` (``Policy`` or ``Planner``).
+        controller (Controller | ControllerFactory): Controller instance implementing
+            ``Controller`` (``Policy`` or ``Planner``), or a factory callable
+            ``(action_spec) -> Controller`` (e.g., from Hydra ``_partial_: true``)
+            that receives ``env.action_spec`` when the collector is constructed.
         transform (EpisodeToTensor): Transform used to convert raw ``uint8``
             observations into normalized ``torch.Tensor`` before passing them to ``controller``.
         num_episodes (int): Target number of valid episodes to collect.
@@ -41,7 +49,7 @@ class Collector:
     def __init__(
         self,
         env: Env,
-        controller: Controller,
+        controller: Controller | ControllerFactory,
         transform: EpisodeToTensor,
         num_episodes: int = 10,
         min_steps: int = 0,
@@ -50,7 +58,19 @@ class Collector:
         verbose: bool = True,
     ) -> None:
         self.env = env
-        self.controller = controller
+        # In Hydra YAML configs, `env` and `controller` are sibling blocks instantiated
+        # independently, so configs mark `controller` with `_partial_: true` to pass a
+        # `functools.partial` factory here. Resolving it with `self.env.action_spec`
+        # keeps the environment as the single source of truth for action bounds/dims.
+        if isinstance(controller, Controller):
+            self.controller: Controller = controller
+        elif callable(controller):
+            self.controller = controller(self.env.action_spec)
+        else:
+            raise TypeError(
+                f"controller must be a Controller or callable(action_spec) -> Controller, "
+                f"got {type(controller).__name__}."
+            )
         validate_controller(self.controller, self.env.action_spec)
         self.transform = transform
         self.num_episodes = num_episodes

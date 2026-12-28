@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import gymnasium as gym
 import numpy as np
 import pytest
@@ -8,8 +10,8 @@ from wiskers.controllers.planners.random_shooting import RandomShootingPlanner
 from wiskers.controllers.protocol import Controller
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor
-from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
-from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.action_spec import ActionSpec, BoundedActionSpec, DiscreteActionSpec
+from wiskers.envs.gym_env import GymEnv, action_spec_from_gym
 
 
 class TargetDynamicsModel:
@@ -99,6 +101,10 @@ def test_random_shooting_invalid_action_spec():
 def test_random_shooting_collector_integration():
     class _WrapEnv(GymEnv):
         available_obs_keys = ("render",)
+
+        @cached_property
+        def action_spec(self) -> ActionSpec:
+            return action_spec_from_gym(self._gym_env.action_space)
 
         def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
             return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}

@@ -1,9 +1,12 @@
+from functools import partial
+
 import numpy as np
 import pytest
 import torch
 from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import ContinuousPolicy, RandomPolicy
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
@@ -11,11 +14,9 @@ from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.adroit_hand.env import AVAILABLE_TASKS, AdroitHandEnv
 from wiskers.envs.adroit_hand.policies import (
-    AdroitHandHeuristicPolicy,
     AdroitHandNeuralPolicy,
-    AdroitHandPolicy,
-    AdroitHandRandomPolicy,
 )
+from wiskers.envs.gym_env import action_spec_from_gym
 from wiskers.envs.utils import ResizeUint8
 
 
@@ -88,6 +89,7 @@ def test_adroit_hand_state_dimensions_match_farama_spec(
     env = AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task=task)
     try:
         assert env._gym_env.observation_space.shape == (raw_dim,)
+        assert env.action_spec == action_spec_from_gym(env._gym_env.action_space)
 
         raw_obs, _ = env._gym_env.reset(seed=42)
         expected_raw = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))
@@ -118,7 +120,7 @@ def test_adroit_hand_available_tasks():
 
 
 def test_adroit_random_policy(adroit_env):
-    policy = AdroitHandRandomPolicy(action_dim=28)
+    policy = RandomPolicy(adroit_env.action_spec)
     obs, _ = adroit_env.reset(seed=42)
     action = policy(obs, step=0)
     assert isinstance(action, torch.Tensor)
@@ -127,22 +129,8 @@ def test_adroit_random_policy(adroit_env):
     assert torch.all(action >= -1.0) and torch.all(action <= 1.0)
 
 
-def test_adroit_heuristic_policy(adroit_env):
-    policy = AdroitHandHeuristicPolicy(momentum=0.8, noise_scale=0.2, action_dim=28)
-    obs, _ = adroit_env.reset(seed=42)
-    act1 = policy(obs, step=0)
-    act2 = policy(obs, step=1)
-    assert act1.shape == (28,)
-    assert act2.shape == (28,)
-    assert torch.all(act1 >= -1.0) and torch.all(act1 <= 1.0)
-    assert torch.all(act2 >= -1.0) and torch.all(act2 <= 1.0)
-
-    policy.reset()
-    assert torch.all(policy.current_action == 0.0)
-
-
 def test_adroit_hand_collector_integration(adroit_env):
-    policy = AdroitHandHeuristicPolicy()
+    policy = RandomPolicy(adroit_env.action_spec)
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=adroit_env,
@@ -169,10 +157,25 @@ def test_adroit_hand_collector_integration(adroit_env):
     assert buffer[0].action.dtype == torch.float32
 
 
+def test_adroit_hand_collector_partial_adapts_to_task_dim():
+    with AdroitHandEnv(
+        obs_keys=AdroitHandEnv.available_obs_keys,
+        task="hammer",
+        obs_transforms={"render": ResizeUint8((64, 64))},
+    ) as hammer_env:
+        collector = Collector(
+            env=hammer_env,
+            controller=partial(AdroitHandNeuralPolicy, image_size=(3, 64, 64)),
+            transform=EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0)),
+        )
+        assert collector.controller.action_spec.action_dim == 26
+
+
 def test_adroit_neural_policy():
     image_size = (3, 64, 64)
-    policy = AdroitHandNeuralPolicy(image_size=image_size, action_dim=28, hidden_size=32, num_layers=2)
-    assert isinstance(policy, AdroitHandPolicy)
+    action_spec = BoundedActionSpec.from_range(-1.0, 1.0, dim=28)
+    policy = AdroitHandNeuralPolicy(action_spec, image_size=image_size, hidden_size=32, num_layers=2)
+    assert isinstance(policy, ContinuousPolicy)
 
     params = list(policy.parameters())
     assert params and all(p.requires_grad for p in params)
@@ -199,14 +202,12 @@ def test_adroit_policies_share_action_contract(adroit_env):
     ref_action = adroit_env.action_spec.sample()
     obs = TensorDict({"render": torch.rand(3, 64, 64)}, batch_size=[])
 
-    policies = [
-        AdroitHandRandomPolicy(),
-        AdroitHandHeuristicPolicy(),
-        AdroitHandNeuralPolicy(image_size=(3, 64, 64), action_dim=28),
-    ]
-
     spec = adroit_env.action_spec
     assert isinstance(spec, BoundedActionSpec)
+    policies = [
+        RandomPolicy(spec),
+        AdroitHandNeuralPolicy(spec, image_size=(3, 64, 64)),
+    ]
     for policy in policies:
         assert policy.action_spec == spec, type(policy).__name__
         policy.reset()

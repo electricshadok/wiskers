@@ -3,12 +3,14 @@ AdroitHand-v1 environment with visual camera observations.
 """
 
 from collections.abc import Mapping, Sequence
+from functools import cached_property
 
 import gymnasium as gym
 import gymnasium_robotics
 import numpy as np
 import torch
 
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 
@@ -27,10 +29,21 @@ HAND_DIM: dict[str, int] = {
     "relocate": 30,
 }
 
+ACTION_DIM: dict[str, int] = {
+    "door": 28,
+    "hammer": 26,
+    "pen": 24,
+    "relocate": 30,
+}
+
 
 class AdroitHandEnv(MujocoEnv):
     """
     AdroitHand-v1 environment emitting multi-modal TensorDict observations.
+
+    Action space:
+        Continuous N-D joint targets in [-1.0, 1.0] (float32[N])
+        (``N=28`` door, ``26`` hammer, ``24`` pen, ``30`` relocate).
 
     Observation keys (batch_size=[]):
         - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
@@ -74,6 +87,10 @@ class AdroitHandEnv(MujocoEnv):
             render_mode="rgb_array" if "render" in resolved_keys else None,
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
+
+    @cached_property
+    def action_spec(self) -> BoundedActionSpec:
+        return BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=ACTION_DIM[self.task])
 
     def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))

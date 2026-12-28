@@ -3,6 +3,7 @@ FrankaKitchen-v1 environment with visual camera observations.
 """
 
 from collections.abc import Mapping, Sequence
+from functools import cached_property
 from typing import Any
 
 import gymnasium as gym
@@ -10,6 +11,7 @@ import gymnasium_robotics
 import numpy as np
 import torch
 
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 from wiskers.envs.utils import patch_mujoco_joint_eq
@@ -29,6 +31,9 @@ AVAILABLE_TASKS: tuple[str, ...] = (
 class FrankaKitchenEnv(MujocoEnv):
     """
     FrankaKitchen-v1 environment emitting multi-modal TensorDict observations.
+
+    Action space:
+        Continuous 9D joint velocities in [-1.0, 1.0] (float32[9]) — 7 arm joints + 2 gripper joints.
 
     Observation keys (batch_size=[]):
         - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
@@ -86,6 +91,10 @@ class FrankaKitchenEnv(MujocoEnv):
             render_mode="rgb_array" if "render" in resolved_keys else None,
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
+
+    @cached_property
+    def action_spec(self) -> BoundedActionSpec:
+        return BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=9)
 
     def _state_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))

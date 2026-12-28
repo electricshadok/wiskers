@@ -1,11 +1,13 @@
+from functools import cached_property
+
 import gymnasium as gym
 import numpy as np
 import pytest
 import torch
 from tensordict import TensorDict
 
-from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
-from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.action_spec import ActionSpec, BoundedActionSpec, DiscreteActionSpec
+from wiskers.envs.gym_env import GymEnv, action_spec_from_gym
 from wiskers.envs.utils import ResizeUint8, patch_mujoco_joint_eq
 
 
@@ -24,6 +26,10 @@ class DummyGymEnv(gym.Env):
 
 class _TestGymEnv(GymEnv):
     available_obs_keys = ("render",)
+
+    @cached_property
+    def action_spec(self) -> ActionSpec:
+        return action_spec_from_gym(self._gym_env.action_space)
 
     def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
@@ -46,44 +52,29 @@ def test_gym_env_reset_and_step():
     assert reward == 1.0
 
 
-def test_gym_env_builds_action_spec_from_gym_spaces():
-    box_env = _TestGymEnv(DummyGymEnv(), obs_keys=["render"])
-    assert isinstance(box_env.action_spec, BoundedActionSpec)
-    assert box_env.action_spec.shape == (2,)
-    assert box_env.action_spec.dtype == torch.float32
-    box_sample = box_env.action_spec.sample()
+def test_action_spec_from_gym_spaces():
+    box_spec = action_spec_from_gym(gym.spaces.Box(low=-1.0, high=1.0, shape=(2,), dtype=np.float32))
+    assert isinstance(box_spec, BoundedActionSpec)
+    assert box_spec.shape == (2,)
+    assert box_spec.dtype == torch.float32
+    box_sample = box_spec.sample()
     assert box_sample.shape == (2,)
     assert box_sample.dtype == torch.float32
-    assert torch.all(box_sample >= box_env.action_spec.low) and torch.all(box_sample <= box_env.action_spec.high)
-
-    class IntBoxGymEnv(DummyGymEnv):
-        def __init__(self):
-            super().__init__()
-            self.action_space = gym.spaces.Box(low=0, high=5, shape=(3,), dtype=np.int64)
+    assert torch.all(box_sample >= box_spec.low) and torch.all(box_sample <= box_spec.high)
 
     with pytest.raises(ValueError, match="Unsupported Box action dtype"):
-        _TestGymEnv(IntBoxGymEnv(), obs_keys=["render"])
+        action_spec_from_gym(gym.spaces.Box(low=0, high=5, shape=(3,), dtype=np.int64))
 
-    class DiscreteGymEnv(DummyGymEnv):
-        def __init__(self):
-            super().__init__()
-            self.action_space = gym.spaces.Discrete(4)
-
-    disc_env = _TestGymEnv(DiscreteGymEnv(), obs_keys=["render"])
-    assert isinstance(disc_env.action_spec, DiscreteActionSpec)
-    assert disc_env.action_spec.n == 4
-    disc_sample = disc_env.action_spec.sample()
+    disc_spec = action_spec_from_gym(gym.spaces.Discrete(4))
+    assert isinstance(disc_spec, DiscreteActionSpec)
+    assert disc_spec.n == 4
+    disc_sample = disc_spec.sample()
     assert disc_sample.shape == (1,)
     assert disc_sample.dtype == torch.int64
     assert 0 <= int(disc_sample.item()) < 4
 
-    class UnsupportedGymEnv(DummyGymEnv):
-        def __init__(self):
-            super().__init__()
-            self.action_space = gym.spaces.MultiDiscrete([2, 3])
-
     with pytest.raises(ValueError, match="Unsupported action space"):
-        _TestGymEnv(UnsupportedGymEnv(), obs_keys=["render"])
+        action_spec_from_gym(gym.spaces.MultiDiscrete([2, 3]))
 
 
 def test_patch_mujoco_joint_eq():
@@ -126,6 +117,10 @@ def test_gym_env_obs_keys_and_transforms_validation():
 
     class BrokenGymEnv(GymEnv):
         available_obs_keys = ("render", "missing")
+
+        @cached_property
+        def action_spec(self) -> ActionSpec:
+            return action_spec_from_gym(self._gym_env.action_space)
 
         def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
             return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}

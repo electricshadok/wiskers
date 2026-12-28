@@ -1,3 +1,5 @@
+from functools import cached_property, partial
+
 import gymnasium as gym
 import numpy as np
 import pytest
@@ -8,14 +10,14 @@ from wiskers.controllers.policy import ContinuousPolicy, DiscretePolicy, Policy,
 from wiskers.controllers.protocol import Controller, validate_controller
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor
-from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
-from wiskers.envs.adroit_hand.policies import AdroitHandPolicy, AdroitHandRandomPolicy
-from wiskers.envs.breakout.policies import BreakoutPolicy, BreakoutRandomPolicy
-from wiskers.envs.car_racing.policies import CarRacingPolicy, CarRacingRandomPolicy
-from wiskers.envs.franka_kitchen.policies import FrankaKitchenPolicy, FrankaKitchenRandomPolicy
-from wiskers.envs.gym_env import GymEnv
-from wiskers.envs.inverted_pendulum.policies import InvertedPendulumNeuralPolicy, InvertedPendulumPolicy
-from wiskers.envs.shadow_hand.policies import ShadowHandPolicy, ShadowHandRandomPolicy
+from wiskers.envs.action_spec import ActionSpec, BoundedActionSpec, DiscreteActionSpec
+from wiskers.envs.adroit_hand.policies import AdroitHandNeuralPolicy
+from wiskers.envs.breakout.policies import BreakoutRandomPolicy
+from wiskers.envs.car_racing.policies import CarRacingHeuristicPolicy
+from wiskers.envs.franka_kitchen.policies import FrankaKitchenNeuralPolicy
+from wiskers.envs.gym_env import GymEnv, action_spec_from_gym
+from wiskers.envs.inverted_pendulum.policies import InvertedPendulumNeuralPolicy
+from wiskers.envs.shadow_hand.policies import ShadowHandNeuralPolicy
 
 
 class _DummyEnv(gym.Env):
@@ -82,25 +84,16 @@ def test_random_policy_bounded():
 
 
 def test_env_policies_inherit_from_policy():
-    assert issubclass(BreakoutPolicy, Policy)
-    assert issubclass(BreakoutPolicy, DiscretePolicy)
-    assert issubclass(CarRacingPolicy, Policy)
-    assert issubclass(CarRacingPolicy, ContinuousPolicy)
-    assert issubclass(AdroitHandPolicy, Policy)
-    assert issubclass(AdroitHandPolicy, ContinuousPolicy)
-    assert issubclass(FrankaKitchenPolicy, Policy)
-    assert issubclass(FrankaKitchenPolicy, ContinuousPolicy)
-    assert issubclass(InvertedPendulumPolicy, Policy)
-    assert issubclass(InvertedPendulumPolicy, ContinuousPolicy)
-    assert issubclass(ShadowHandPolicy, Policy)
-    assert issubclass(ShadowHandPolicy, ContinuousPolicy)
+    breakout_pol = BreakoutRandomPolicy(DiscreteActionSpec(n=4))
+    car_pol = CarRacingHeuristicPolicy(BoundedActionSpec.from_bounds((-1.0, 0.0, 0.0), (1.0, 1.0, 1.0)))
+    adroit_pol = AdroitHandNeuralPolicy(BoundedActionSpec.from_range(-1.0, 1.0, dim=28), image_size=(3, 64, 64))
+    franka_pol = FrankaKitchenNeuralPolicy(BoundedActionSpec.from_range(-1.0, 1.0, dim=9), image_size=(3, 64, 64))
+    pendulum_pol = InvertedPendulumNeuralPolicy(BoundedActionSpec.from_range(-3.0, 3.0, dim=1))
+    shadow_pol = ShadowHandNeuralPolicy(BoundedActionSpec.from_range(-1.0, 1.0, dim=20), image_size=(3, 64, 64))
 
-    breakout_pol = BreakoutRandomPolicy()
-    car_pol = CarRacingRandomPolicy()
-    adroit_pol = AdroitHandRandomPolicy()
-    franka_pol = FrankaKitchenRandomPolicy()
-    pendulum_pol = InvertedPendulumNeuralPolicy()
-    shadow_pol = ShadowHandRandomPolicy()
+    assert isinstance(breakout_pol, DiscretePolicy)
+    for pol in (car_pol, adroit_pol, franka_pol, pendulum_pol, shadow_pol):
+        assert isinstance(pol, ContinuousPolicy)
 
     for pol in (breakout_pol, car_pol, adroit_pol, franka_pol, pendulum_pol, shadow_pol):
         assert isinstance(pol, Policy)
@@ -127,6 +120,10 @@ def test_env_policies_inherit_from_policy():
 class _WrapEnv(GymEnv):
     available_obs_keys = ("render",)
 
+    @cached_property
+    def action_spec(self) -> ActionSpec:
+        return action_spec_from_gym(self._gym_env.action_space)
+
     def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
 
@@ -150,25 +147,40 @@ def test_collector_policy_env_validation():
         obs_keys=["render"],
     )
 
+    car_racing_spec = BoundedActionSpec.from_bounds((-1.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+
     # Discrete env with Continuous policy -> ValueError
     with pytest.raises(ValueError, match="does not match environment action_spec"):
-        Collector(env=discrete_env, controller=CarRacingRandomPolicy(), transform=transform)
+        Collector(env=discrete_env, controller=RandomPolicy(car_racing_spec), transform=transform)
 
     # Discrete env with wrong discrete cardinality -> ValueError
     with pytest.raises(ValueError, match="does not match environment action_spec"):
-        Collector(env=discrete_5_env, controller=BreakoutRandomPolicy(), transform=transform)
+        Collector(env=discrete_5_env, controller=BreakoutRandomPolicy(DiscreteActionSpec(n=4)), transform=transform)
 
     # Bounded env with wrong action_dim -> ValueError
     with pytest.raises(ValueError, match="does not match environment action_spec"):
-        Collector(env=car_racing_box_env, controller=FrankaKitchenRandomPolicy(), transform=transform)
+        Collector(
+            env=car_racing_box_env,
+            controller=RandomPolicy(BoundedActionSpec.from_range(-1.0, 1.0, dim=9)),
+            transform=transform,
+        )
 
     # Bounded env with matching dim (3,) but mismatched bounds -> ValueError
     with pytest.raises(ValueError, match="does not match environment action_spec"):
-        Collector(env=symmetric_box_env, controller=CarRacingRandomPolicy(), transform=transform)
+        Collector(env=symmetric_box_env, controller=RandomPolicy(car_racing_spec), transform=transform)
 
     # Direct validate_controller calls succeed when specs match exactly
-    validate_controller(BreakoutRandomPolicy(), discrete_env.action_spec)
-    validate_controller(CarRacingRandomPolicy(), car_racing_box_env.action_spec)
+    validate_controller(BreakoutRandomPolicy(discrete_env.action_spec), discrete_env.action_spec)
+    validate_controller(CarRacingHeuristicPolicy(car_racing_box_env.action_spec), car_racing_box_env.action_spec)
+
+    # Collector resolves a partial factory by injecting env.action_spec
+    factory_collector = Collector(
+        env=symmetric_box_env,
+        controller=partial(FrankaKitchenNeuralPolicy, image_size=(3, 64, 64)),
+        transform=transform,
+    )
+    assert isinstance(factory_collector.controller, FrankaKitchenNeuralPolicy)
+    assert factory_collector.controller.action_spec == symmetric_box_env.action_spec
 
 
 def test_controller_protocol_supports_policy_and_custom_planner():
@@ -186,7 +198,8 @@ def test_controller_protocol_supports_policy_and_custom_planner():
     spec = BoundedActionSpec(low=torch.full((3,), -1.0), high=torch.full((3,), 1.0))
     planner = DummyPlanner(spec)
     assert isinstance(planner, Controller)
-    assert isinstance(CarRacingRandomPolicy(), Controller)
+    car_racing_spec = BoundedActionSpec.from_bounds((-1.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+    assert isinstance(CarRacingHeuristicPolicy(car_racing_spec), Controller)
 
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     env = _WrapEnv(_DummyEnv(gym.spaces.Box(-1.0, 1.0, shape=(3,), dtype=np.float32)), obs_keys=["render"])

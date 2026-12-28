@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import gymnasium as gym
 import numpy as np
 import pytest
@@ -8,8 +10,8 @@ from wiskers.controllers.planners.base import DynamicsModel, Planner
 from wiskers.controllers.protocol import Controller
 from wiskers.data.collector import Collector
 from wiskers.data.transforms import EpisodeToTensor
-from wiskers.envs.action_spec import BoundedActionSpec
-from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.action_spec import ActionSpec, BoundedActionSpec
+from wiskers.envs.gym_env import GymEnv, action_spec_from_gym
 
 
 def _box_spec(dim: int) -> BoundedActionSpec:
@@ -105,6 +107,10 @@ def test_planner_conforms_to_controller_and_tracks_state():
 def test_planner_works_with_collector():
     class _WrapEnv(GymEnv):
         available_obs_keys = ("render",)
+
+        @cached_property
+        def action_spec(self) -> ActionSpec:
+            return action_spec_from_gym(self._gym_env.action_space)
 
         def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
             return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}

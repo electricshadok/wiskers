@@ -3,6 +3,7 @@ Shadow Dexterous Hand environments with visual camera observations.
 """
 
 from collections.abc import Mapping, Sequence
+from functools import cached_property
 from typing import Any
 
 import gymnasium as gym
@@ -10,6 +11,7 @@ import gymnasium_robotics
 import numpy as np
 import torch
 
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 from wiskers.envs.utils import patch_mujoco_joint_eq
@@ -48,6 +50,9 @@ TASK_OBS_KEYS: dict[str, tuple[str, ...]] = {
 class ShadowHandEnv(MujocoEnv):
     """
     Shadow Dexterous Hand environment emitting multi-modal TensorDict observations.
+
+    Action space:
+        Continuous 20D joint targets in [-1.0, 1.0] (float32[20]).
 
     Observation keys (batch_size=[]):
         - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
@@ -99,6 +104,10 @@ class ShadowHandEnv(MujocoEnv):
 
         if want_render and not show_target:
             self._hide_target_visuals()
+
+    @cached_property
+    def action_spec(self) -> BoundedActionSpec:
+        return BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=20)
 
     def _hide_target_visuals(self) -> None:
         """Set alpha=0 on target geoms, materials, and sites so goal markers are hidden in renders."""

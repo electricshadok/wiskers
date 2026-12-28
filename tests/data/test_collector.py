@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import gymnasium as gym
 import numpy as np
 import torch
@@ -10,8 +12,8 @@ from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
-from wiskers.envs.action_spec import BoundedActionSpec, DiscreteActionSpec
-from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.action_spec import ActionSpec, BoundedActionSpec, DiscreteActionSpec
+from wiskers.envs.gym_env import GymEnv, action_spec_from_gym
 
 
 class DummyPolicy(DiscretePolicy):
@@ -83,6 +85,10 @@ class DummyContinuousEnv(gym.Env):
 
 class DummyGymWrapper(GymEnv):
     available_obs_keys = ("render",)
+
+    @cached_property
+    def action_spec(self) -> ActionSpec:
+        return action_spec_from_gym(self._gym_env.action_space)
 
     def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}
@@ -254,6 +260,47 @@ def test_collector_hydra_instantiation():
     assert collector.num_episodes == 25
     assert collector.min_steps == 50
     assert collector.max_steps == 500
+
+
+def test_collector_hydra_partial_controller():
+    """Collector resolves a Hydra _partial_: true controller factory by injecting env.action_spec."""
+    import pytest
+
+    cfg = OmegaConf.create(
+        {
+            "_target_": "wiskers.data.collector.Collector",
+            "env": {
+                "_target_": "tests.data.test_collector.DummyGymWrapper",
+                "obs_keys": ["render"],
+                "env": {
+                    "_target_": "tests.data.test_collector.DummyDiscreteEnv",
+                    "step_limit": 20,
+                },
+            },
+            "controller": {
+                "_target_": "wiskers.controllers.policy.RandomPolicy",
+                "_partial_": True,
+            },
+            "transform": {
+                "_target_": "wiskers.data.transforms.EpisodeToTensor",
+                "render_shape": [3, 16, 16],
+                "render_range": [0.0, 1.0],
+            },
+            "num_episodes": 2,
+            "min_steps": 1,
+            "max_steps": 10,
+        }
+    )
+    collector = instantiate(cfg)
+    assert isinstance(collector, Collector)
+    assert collector.controller.action_spec == collector.env.action_spec
+
+    with pytest.raises(TypeError, match="controller must be a Controller or callable"):
+        Collector(
+            env=collector.env,
+            controller="not_a_controller",  # type: ignore[arg-type]
+            transform=collector.transform,
+        )
 
 
 def test_collector_with_transform(monkeypatch):

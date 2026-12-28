@@ -2,6 +2,7 @@ import pytest
 import torch
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import DiscretePolicy
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.datamodule import TrajectoryDataModule
@@ -13,15 +14,16 @@ from wiskers.envs.breakout.env import BreakoutEnv
 from wiskers.envs.breakout.policies import (
     BreakoutHeuristicPolicy,
     BreakoutNeuralPolicy,
-    BreakoutPolicy,
     BreakoutRandomPolicy,
 )
+from wiskers.envs.gym_env import action_spec_from_gym
 
 
 def test_breakout_env_observation_shape_and_ram():
     env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
     try:
         assert env._gym_env.unwrapped.ale.getRAMSize() == 128
+        assert env.action_spec == action_spec_from_gym(env._gym_env.action_space)
 
         obs, _ = env.reset(seed=42)
         assert isinstance(obs, TensorDict)
@@ -51,8 +53,8 @@ def test_breakout_env_observation_shape_and_ram():
 
 
 def test_breakout_datamodule_init():
-    policy = BreakoutHeuristicPolicy()
     env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    policy = BreakoutHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=100), sampler=UniformChunkSampler(num_steps=20))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=policy, transform=transform, num_episodes=0, min_steps=20)
@@ -71,8 +73,8 @@ def test_breakout_datamodule_init():
 
 
 def test_breakout_datamodule_validation():
-    policy = BreakoutHeuristicPolicy()
     env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    policy = BreakoutHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=50))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
 
@@ -106,8 +108,8 @@ def test_breakout_datamodule_validation():
 
 
 def test_breakout_datamodule_setup_and_dataloader():
-    policy = BreakoutHeuristicPolicy(epsilon=0.0)
     env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    policy = BreakoutHeuristicPolicy(env.action_spec, epsilon=0.0)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
@@ -142,12 +144,12 @@ def test_breakout_datamodule_setup_and_dataloader():
 
 
 def test_breakout_datamodule_custom_policy():
-    class ConstantFirePolicy(BreakoutPolicy):
+    class ConstantFirePolicy(DiscretePolicy):
         def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
             return torch.tensor([1], dtype=torch.long)
 
-    policy = ConstantFirePolicy()
     env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    policy = ConstantFirePolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
@@ -165,7 +167,7 @@ def test_breakout_datamodule_custom_policy():
 
 def test_breakout_random_policy():
     env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
-    policy = BreakoutRandomPolicy(fire_frequency=5)
+    policy = BreakoutRandomPolicy(env.action_spec, fire_frequency=5)
     obs, _ = env.reset(seed=42)
     assert policy.action_spec.action_dim == 1
     assert int(policy(obs, step=0).item()) == 1
@@ -174,8 +176,8 @@ def test_breakout_random_policy():
 
 
 def test_breakout_datamodule_with_sampler():
-    policy = BreakoutHeuristicPolicy(epsilon=0.0)
     env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    policy = BreakoutHeuristicPolicy(env.action_spec, epsilon=0.0)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
@@ -196,7 +198,7 @@ def test_breakout_datamodule_with_sampler():
 
 def test_breakout_neural_policy():
     image_size = (3, 64, 64)
-    policy = BreakoutNeuralPolicy(image_size=image_size, hidden_size=32, num_layers=2)
+    policy = BreakoutNeuralPolicy(DiscreteActionSpec(n=4), image_size=image_size, hidden_size=32, num_layers=2)
 
     params = list(policy.parameters())
     assert params and all(p.requires_grad for p in params)
@@ -224,14 +226,13 @@ def test_breakout_policies_share_action_contract():
     ref_action = env.action_spec.sample()
     obs = TensorDict({"render": torch.rand(3, 64, 64)}, batch_size=[])
 
-    policies = [
-        BreakoutRandomPolicy(),
-        BreakoutHeuristicPolicy(),
-        BreakoutNeuralPolicy(image_size=(3, 64, 64)),
-    ]
-
     spec = env.action_spec
     assert isinstance(spec, DiscreteActionSpec)
+    policies = [
+        BreakoutRandomPolicy(spec),
+        BreakoutHeuristicPolicy(spec),
+        BreakoutNeuralPolicy(spec, image_size=(3, 64, 64)),
+    ]
     for policy in policies:
         assert policy.action_spec == spec, type(policy).__name__
         policy.reset()

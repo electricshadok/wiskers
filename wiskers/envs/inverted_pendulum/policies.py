@@ -11,31 +11,26 @@ from wiskers.controllers.policy import ContinuousPolicy
 from wiskers.envs.action_spec import BoundedActionSpec
 
 
-class InvertedPendulumPolicy(ContinuousPolicy):
-    """Base policy for InvertedPendulum. Continuous 1D action space (cart force in [-3.0, 3.0] N)."""
-
-    def __init__(self) -> None:
-        super().__init__(BoundedActionSpec.from_range(low=-3.0, high=3.0, dim=1))
-
-
-class InvertedPendulumNeuralPolicy(InvertedPendulumPolicy):
+class InvertedPendulumNeuralPolicy(ContinuousPolicy):
     """
     State-based diagonal Gaussian policy for InvertedPendulum:
     concatenated ``[state:qpos, state:qvel]`` (4D) → Tanh MLP → ``Normal(mean, std)``.
 
-    Samples in train mode and returns the mean in eval mode, clamped to ``[-3.0, 3.0]``.
+    Samples in train mode and returns the mean in eval mode, clamped to ``action_spec`` bounds.
 
     Args:
+        action_spec: Continuous action specification provided by the environment.
         hidden_size: MLP hidden layer width. Defaults to ``64``.
         num_layers: Number of hidden ``Linear -> Tanh`` layers. Defaults to ``2``.
     """
 
     def __init__(
         self,
+        action_spec: BoundedActionSpec,
         hidden_size: int = 64,
         num_layers: int = 2,
     ) -> None:
-        super().__init__()
+        super().__init__(action_spec)
         if hidden_size <= 0:
             raise ValueError(f"hidden_size must be positive, got {hidden_size}.")
         if num_layers < 0:

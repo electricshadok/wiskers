@@ -3,11 +3,13 @@ InvertedPendulum-v5 MuJoCo environment with visual camera observations.
 """
 
 from collections.abc import Mapping, Sequence
+from functools import cached_property
 
 import gymnasium as gym
 import numpy as np
 import torch
 
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 
@@ -15,6 +17,9 @@ from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 class InvertedPendulumEnv(MujocoEnv):
     """
     InvertedPendulum-v5 environment emitting multi-modal TensorDict observations.
+
+    Action space:
+        Continuous 1D cart force in [-3.0, 3.0] N (float32[1]).
 
     Observation keys (batch_size=[]):
         - ``"render"`` (uint8[H, W, 3]): RGB camera frame (when ``"render"`` is in ``obs_keys``).
@@ -53,6 +58,10 @@ class InvertedPendulumEnv(MujocoEnv):
             reset_noise_scale=reset_noise_scale,
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
+
+    @cached_property
+    def action_spec(self) -> BoundedActionSpec:
+        return BoundedActionSpec.from_range(low=-3.0, high=3.0, dim=1)
 
     def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))

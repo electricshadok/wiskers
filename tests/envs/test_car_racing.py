@@ -2,6 +2,7 @@ import pytest
 import torch
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import ContinuousPolicy, RandomPolicy
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.datamodule import TrajectoryDataModule
@@ -13,14 +14,14 @@ from wiskers.envs.car_racing.env import CarRacingEnv
 from wiskers.envs.car_racing.policies import (
     CarRacingHeuristicPolicy,
     CarRacingNeuralPolicy,
-    CarRacingPolicy,
-    CarRacingRandomPolicy,
 )
+from wiskers.envs.gym_env import action_spec_from_gym
 
 
 def test_car_racing_env_observation_shape_and_state():
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
     try:
+        assert env.action_spec == action_spec_from_gym(env._gym_env.action_space)
         obs, _ = env.reset(seed=42)
         assert isinstance(obs, TensorDict)
         assert obs.batch_size == torch.Size([])
@@ -51,8 +52,8 @@ def test_car_racing_env_observation_shape_and_state():
 
 
 def test_car_racing_datamodule_init():
-    policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=100), sampler=UniformChunkSampler(num_steps=20))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(env=env, controller=policy, transform=transform, num_episodes=0, min_steps=20)
@@ -71,8 +72,8 @@ def test_car_racing_datamodule_init():
 
 
 def test_car_racing_datamodule_validation():
-    policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=50))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
 
@@ -106,8 +107,8 @@ def test_car_racing_datamodule_validation():
 
 
 def test_car_racing_datamodule_setup_and_dataloader():
-    policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
@@ -144,12 +145,12 @@ def test_car_racing_datamodule_setup_and_dataloader():
 
 
 def test_car_racing_datamodule_custom_policy():
-    class StraightLinePolicy(CarRacingPolicy):
+    class StraightLinePolicy(ContinuousPolicy):
         def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
             return torch.tensor([0.0, 0.5, 0.0], dtype=torch.float32)
 
-    policy = StraightLinePolicy()
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    policy = StraightLinePolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
@@ -167,7 +168,7 @@ def test_car_racing_datamodule_custom_policy():
 
 def test_car_racing_heuristic_policy():
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
-    policy = CarRacingHeuristicPolicy()
+    policy = CarRacingHeuristicPolicy(env.action_spec)
     obs, _ = env.reset(seed=42)
     assert policy.action_spec.action_dim == 3
     policy.steering = 0.5
@@ -181,7 +182,7 @@ def test_car_racing_heuristic_policy():
 
 def test_car_racing_random_policy():
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
-    policy = CarRacingRandomPolicy()
+    policy = RandomPolicy(env.action_spec)
     obs, _ = env.reset(seed=42)
     action = policy(obs, step=0)
     assert isinstance(action, torch.Tensor)
@@ -190,8 +191,8 @@ def test_car_racing_random_policy():
 
 
 def test_car_racing_datamodule_native_resolution():
-    policy = CarRacingHeuristicPolicy()
     env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=4))
     transform = EpisodeToTensor(render_shape=(3, 96, 96), render_range=(0.0, 1.0))
     collector = Collector(
@@ -212,7 +213,8 @@ def test_car_racing_datamodule_native_resolution():
 
 def test_car_racing_neural_policy():
     image_size = (3, 64, 64)
-    policy = CarRacingNeuralPolicy(image_size=image_size, hidden_size=32, num_layers=2)
+    action_spec = BoundedActionSpec.from_bounds((-1.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+    policy = CarRacingNeuralPolicy(action_spec, image_size=image_size, hidden_size=32, num_layers=2)
 
     params = list(policy.parameters())
     assert params and all(p.requires_grad for p in params)
@@ -242,14 +244,13 @@ def test_car_racing_policies_share_action_contract():
     ref_action = env.action_spec.sample()
     obs = TensorDict({"render": torch.rand(3, 64, 64)}, batch_size=[])
 
-    policies = [
-        CarRacingRandomPolicy(),
-        CarRacingHeuristicPolicy(),
-        CarRacingNeuralPolicy(image_size=(3, 64, 64)),
-    ]
-
     spec = env.action_spec
     assert isinstance(spec, BoundedActionSpec)
+    policies = [
+        RandomPolicy(spec),
+        CarRacingHeuristicPolicy(spec),
+        CarRacingNeuralPolicy(spec, image_size=(3, 64, 64)),
+    ]
     for policy in policies:
         assert policy.action_spec == spec, type(policy).__name__
         policy.reset()

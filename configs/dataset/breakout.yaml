@@ -22,6 +22,7 @@ data_module:
           size: [64, 64]
     controller:
       _target_: wiskers.envs.breakout.policies.BreakoutHeuristicPolicy
+      _partial_: true  # Deferred so Collector injects env.action_spec (single source of truth)
       epsilon: 0.1
     transform: ${transform}
     num_episodes: 20

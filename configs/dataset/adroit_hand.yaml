@@ -29,9 +29,8 @@ data_module:
           _target_: wiskers.envs.utils.ResizeUint8
           size: [64, 64]
     controller:
-      _target_: wiskers.envs.adroit_hand.policies.AdroitHandHeuristicPolicy
-      momentum: 0.85
-      noise_scale: 0.25
+      _target_: wiskers.controllers.policy.RandomPolicy
+      _partial_: true  # Deferred so Collector injects env.action_spec (single source of truth)
     transform: ${transform}
     num_episodes: 20
     min_steps: ${data_module.buffer.sampler.num_steps}

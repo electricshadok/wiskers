@@ -23,7 +23,8 @@ class GymEnv(ABC):
 
     Translates PyTorch Tensor actions to Gymnasium environment inputs and wraps
     observations into TensorDicts. Subclasses declare ``available_obs_keys`` and
-    implement ``_process_obs`` to populate environment-specific observation fields.
+    implement ``action_spec`` and ``_process_obs`` to define their action contract
+    and environment-specific observation fields.
 
     Args:
         env (gym.Env): The underlying Gymnasium environment.
@@ -54,41 +55,16 @@ class GymEnv(ABC):
                     )
                 if fn is not None and key in self.obs_keys:
                     self._obs_transforms[key] = fn
-        self.action_spec = self._action_spec()
 
-    def _resolve_obs_keys(self, obs_keys: Sequence[str]) -> tuple[str, ...]:
-        """Validate and deduplicate requested ``obs_keys`` against ``self.available_obs_keys``."""
-        if isinstance(obs_keys, str):
-            raise TypeError("obs_keys must be a sequence of key names, not a str.")
-        if len(obs_keys) == 0:
-            raise ValueError("obs_keys must contain at least one key.")
-        for key in obs_keys:
-            if key not in self.available_obs_keys:
-                raise KeyError(
-                    f"Requested obs key '{key}' not found. Available keys: {list(self.available_obs_keys)}."
-                )
-        return tuple(dict.fromkeys(obs_keys))
-
-    def close(self) -> None:
-        self._gym_env.close()
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self.close()
-
-    def _finalize_obs(self, obs: dict[str, torch.Tensor]) -> TensorDict:
-        """Filter ``obs`` to ``self.obs_keys`` and apply any configured per-field transforms."""
-        data = {
-            key: (fn(obs[key]) if (fn := self._obs_transforms.get(key)) is not None else obs[key])
-            for key in self.obs_keys
-        }
-        return TensorDict(data, batch_size=[])
-
+    @property
     @abstractmethod
-    def _process_obs(self, raw_obs: Any) -> dict[str, torch.Tensor]:
-        """Convert a raw Gymnasium observation into a flat dict of tensors."""
+    def action_spec(self) -> ActionSpec:
+        """
+        PyTorch specification of the actions accepted by this environment.
+
+        Subclasses declare this explicitly. Unless ``_to_gym_action`` remaps or rescales actions,
+        it should match ``action_spec_from_gym(self._gym_env.action_space)`` (verified in env tests).
+        """
         ...
 
     def reset(
@@ -107,18 +83,40 @@ class GymEnv(ABC):
         raw_obs, reward, terminated, truncated, info = self._gym_env.step(gym_action)
         return self._finalize_obs(self._process_obs(raw_obs)), float(reward), terminated, truncated, info
 
-    def _action_spec(self) -> ActionSpec:
-        """Translate ``self._gym_env.action_space`` into a PyTorch ``ActionSpec``."""
-        space = self._gym_env.action_space
-        if isinstance(space, gym.spaces.Discrete):
-            return DiscreteActionSpec(n=int(space.n))
-        if isinstance(space, gym.spaces.Box):
-            if not np.issubdtype(space.dtype, np.floating):
-                raise ValueError(f"Unsupported Box action dtype: {space.dtype}")
-            low = torch.as_tensor(space.low, dtype=torch.float32)
-            high = torch.as_tensor(space.high, dtype=torch.float32)
-            return BoundedActionSpec(low=low, high=high)
-        raise ValueError(f"Unsupported action space: {type(space)}")
+    def close(self) -> None:
+        self._gym_env.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    @abstractmethod
+    def _process_obs(self, raw_obs: Any) -> dict[str, torch.Tensor]:
+        """Convert a raw Gymnasium observation into a flat dict of tensors."""
+        ...
+
+    def _resolve_obs_keys(self, obs_keys: Sequence[str]) -> tuple[str, ...]:
+        """Validate and deduplicate requested ``obs_keys`` against ``self.available_obs_keys``."""
+        if isinstance(obs_keys, str):
+            raise TypeError("obs_keys must be a sequence of key names, not a str.")
+        if len(obs_keys) == 0:
+            raise ValueError("obs_keys must contain at least one key.")
+        for key in obs_keys:
+            if key not in self.available_obs_keys:
+                raise KeyError(
+                    f"Requested obs key '{key}' not found. Available keys: {list(self.available_obs_keys)}."
+                )
+        return tuple(dict.fromkeys(obs_keys))
+
+    def _finalize_obs(self, obs: dict[str, torch.Tensor]) -> TensorDict:
+        """Filter ``obs`` to ``self.obs_keys`` and apply any configured per-field transforms."""
+        data = {
+            key: (fn(obs[key]) if (fn := self._obs_transforms.get(key)) is not None else obs[key])
+            for key in self.obs_keys
+        }
+        return TensorDict(data, batch_size=[])
 
     def _to_gym_action(self, action: torch.Tensor) -> int | np.ndarray:
         action_cpu = action.detach().cpu()
@@ -127,3 +125,16 @@ class GymEnv(ABC):
         if isinstance(self.action_spec, BoundedActionSpec):
             return action_cpu.to(dtype=self.action_spec.dtype).numpy()
         raise ValueError(f"Unsupported action spec: {type(self.action_spec)}")
+
+
+def action_spec_from_gym(space: gym.Space[Any]) -> ActionSpec:
+    """Translate a Gymnasium ``action_space`` into a PyTorch ``ActionSpec``."""
+    if isinstance(space, gym.spaces.Discrete):
+        return DiscreteActionSpec(n=int(space.n))
+    if isinstance(space, gym.spaces.Box):
+        if not np.issubdtype(space.dtype, np.floating):
+            raise ValueError(f"Unsupported Box action dtype: {space.dtype}")
+        low = torch.as_tensor(space.low, dtype=torch.float32)
+        high = torch.as_tensor(space.high, dtype=torch.float32)
+        return BoundedActionSpec(low=low, high=high)
+    raise ValueError(f"Unsupported action space: {type(space)}")

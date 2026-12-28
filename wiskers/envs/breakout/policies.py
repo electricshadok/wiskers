@@ -1,5 +1,9 @@
+"""
+Policies for ALE/Breakout environment.
+"""
+
 import random
-from typing import Sequence
+from collections.abc import Sequence
 
 import torch
 from tensordict import TensorDict
@@ -9,18 +13,17 @@ from wiskers.envs.action_spec import DiscreteActionSpec
 from wiskers.nn.heads import CategoricalActor
 
 
-class BreakoutPolicy(DiscretePolicy):
-    """Base policy for ALE/Breakout. Discrete action space (0..3)."""
+class BreakoutRandomPolicy(DiscretePolicy):
+    """
+    Uniform random exploration for Breakout with periodic FIRE to unstick the ball.
 
-    def __init__(self) -> None:
-        super().__init__(DiscreteActionSpec(n=4))
+    Args:
+        action_spec: Discrete action specification provided by the environment.
+        fire_frequency: Step interval at which to emit ``FIRE`` (action ``1``).
+    """
 
-
-class BreakoutRandomPolicy(BreakoutPolicy):
-    """Uniform random exploration for Breakout with periodic FIRE to unstick the ball."""
-
-    def __init__(self, fire_frequency: int = 30) -> None:
-        super().__init__()
+    def __init__(self, action_spec: DiscreteActionSpec, fire_frequency: int = 30) -> None:
+        super().__init__(action_spec)
         self.fire_frequency = fire_frequency
 
     def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
@@ -29,7 +32,7 @@ class BreakoutRandomPolicy(BreakoutPolicy):
         return self.action_spec.sample()
 
 
-class BreakoutHeuristicPolicy(BreakoutPolicy):
+class BreakoutHeuristicPolicy(DiscretePolicy):
     """
     Heuristic policy that tracks ball movement using ALE RAM state in ``obs["ram"]``.
 
@@ -37,18 +40,19 @@ class BreakoutHeuristicPolicy(BreakoutPolicy):
         72  : paddle x-coordinate
         99  : ball x-coordinate
         101 : ball y-coordinate
+
+    Args:
+        action_spec: Discrete action specification provided by the environment.
+        epsilon: Probability of selecting a random action instead of tracking the ball.
     """
 
-    def __init__(self, epsilon: float = 0.1) -> None:
-        super().__init__()
+    def __init__(self, action_spec: DiscreteActionSpec, epsilon: float = 0.1) -> None:
+        super().__init__(action_spec)
         self.epsilon = epsilon
-
-    def _sample_random(self) -> torch.Tensor:
-        return self.action_spec.sample()
 
     def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
         if random.random() < self.epsilon or "ram" not in obs.keys():
-            return torch.tensor([1], dtype=self.action_spec.dtype) if step == 0 else self._sample_random()
+            return torch.tensor([1], dtype=self.action_spec.dtype) if step == 0 else self.action_spec.sample()
 
         ram = obs["ram"]
         paddle_x = int(ram[72].item())
@@ -67,13 +71,14 @@ class BreakoutHeuristicPolicy(BreakoutPolicy):
         return torch.tensor([random.choice([0, 2, 3])], dtype=self.action_spec.dtype)
 
 
-class BreakoutNeuralPolicy(BreakoutPolicy):
+class BreakoutNeuralPolicy(DiscretePolicy):
     """
     Minimal trainable policy for Breakout: flattened pixels → MLP → categorical logits.
 
     Samples from the categorical distribution in train mode and takes the argmax in eval mode.
 
     Args:
+        action_spec: Discrete action specification provided by the environment.
         image_size: Transformed observation shape ``(C, H, W)``.
         hidden_size: MLP hidden width.
         num_layers: Number of MLP hidden layers.
@@ -81,11 +86,12 @@ class BreakoutNeuralPolicy(BreakoutPolicy):
 
     def __init__(
         self,
+        action_spec: DiscreteActionSpec,
         image_size: Sequence[int],
         hidden_size: int = 64,
         num_layers: int = 2,
     ) -> None:
-        super().__init__()
+        super().__init__(action_spec)
         c, h, w = image_size
         self.actor = CategoricalActor(
             feat_size=c * h * w,

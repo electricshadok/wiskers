@@ -386,14 +386,16 @@ def test_rollout_buffer_reset():
 
 
 def test_collector_with_rollout_buffer():
+    from functools import cached_property
+
     import gymnasium as gym
     import torch
 
     from wiskers.controllers.policy import DiscretePolicy
     from wiskers.data.collector import Collector
     from wiskers.data.transforms import EpisodeToTensor
-    from wiskers.envs.action_spec import DiscreteActionSpec
-    from wiskers.envs.gym_env import GymEnv
+    from wiskers.envs.action_spec import ActionSpec, DiscreteActionSpec
+    from wiskers.envs.gym_env import GymEnv, action_spec_from_gym
 
     class DummyPolicy(DiscretePolicy):
         def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
@@ -416,6 +418,10 @@ def test_collector_with_rollout_buffer():
 
     class _WrapEnv(GymEnv):
         available_obs_keys = ("render",)
+
+        @cached_property
+        def action_spec(self) -> ActionSpec:
+            return action_spec_from_gym(self._gym_env.action_space)
 
         def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
             return {"render": torch.from_numpy(np.ascontiguousarray(raw_obs))}

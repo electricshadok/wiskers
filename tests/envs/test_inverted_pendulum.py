@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import torch
 from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
+from hydra.utils import instantiate
 from tensordict import TensorDict
 
 from wiskers.data.buffer import ReplayBuffer
@@ -11,6 +12,7 @@ from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
+from wiskers.envs.gym_env import action_spec_from_gym
 from wiskers.envs.inverted_pendulum.env import InvertedPendulumEnv
 from wiskers.envs.inverted_pendulum.policies import InvertedPendulumNeuralPolicy
 from wiskers.envs.utils import ResizeUint8
@@ -78,6 +80,7 @@ def test_inverted_pendulum_state_dimensions_match_gymnasium_spec(inverted_pendul
     assert inverted_pendulum_env._gym_env.observation_space.shape == (4,)
     unwrapped: typing.Any = inverted_pendulum_env._gym_env.unwrapped
     assert unwrapped.observation_structure == {"qpos": 2, "qvel": 2}
+    assert inverted_pendulum_env.action_spec == action_spec_from_gym(inverted_pendulum_env._gym_env.action_space)
 
     raw_obs, _ = inverted_pendulum_env._gym_env.reset(seed=42)
     expected_raw = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))
@@ -110,7 +113,11 @@ def test_inverted_pendulum_reset_noise_scale():
 
 
 def test_inverted_pendulum_neural_policy():
-    policy = InvertedPendulumNeuralPolicy(hidden_size=32, num_layers=2)
+    policy = InvertedPendulumNeuralPolicy(
+        BoundedActionSpec.from_range(low=-3.0, high=3.0, dim=1),
+        hidden_size=32,
+        num_layers=2,
+    )
 
     params = list(policy.parameters())
     assert params and all(p.requires_grad for p in params)
@@ -164,12 +171,11 @@ def test_inverted_pendulum_policies_share_action_contract(inverted_pendulum_env)
         batch_size=[],
     )
 
-    policies = [
-        InvertedPendulumNeuralPolicy(),
-    ]
-
     spec = inverted_pendulum_env.action_spec
     assert isinstance(spec, BoundedActionSpec)
+    policies = [
+        InvertedPendulumNeuralPolicy(spec),
+    ]
     for policy in policies:
         assert policy.action_spec == spec, type(policy).__name__
         policy.reset()
@@ -183,7 +189,7 @@ def test_inverted_pendulum_policies_share_action_contract(inverted_pendulum_env)
 
 
 def test_inverted_pendulum_collector_integration(inverted_pendulum_env):
-    policy = InvertedPendulumNeuralPolicy()
+    policy = InvertedPendulumNeuralPolicy(inverted_pendulum_env.action_spec)
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=inverted_pendulum_env,
@@ -218,5 +224,13 @@ def test_inverted_pendulum_dataset_config():
         cfg.data_module.collector.controller._target_
         == "wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy"
     )
+    assert cfg.data_module.collector.controller._partial_ is True
     assert cfg.data_module.buffer.sampler.num_steps == 4
     assert cfg.data_module.collector.min_steps == 4
+
+    collector = instantiate(cfg.data_module.collector, _convert_="all")
+    try:
+        assert isinstance(collector.controller, InvertedPendulumNeuralPolicy)
+        assert collector.controller.action_spec == collector.env.action_spec
+    finally:
+        collector.close()

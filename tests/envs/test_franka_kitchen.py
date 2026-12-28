@@ -4,6 +4,7 @@ import torch
 from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import RandomPolicy
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
@@ -11,10 +12,9 @@ from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.franka_kitchen.env import AVAILABLE_TASKS, FrankaKitchenEnv
 from wiskers.envs.franka_kitchen.policies import (
-    FrankaKitchenHeuristicPolicy,
     FrankaKitchenNeuralPolicy,
-    FrankaKitchenRandomPolicy,
 )
+from wiskers.envs.gym_env import action_spec_from_gym
 from wiskers.envs.utils import ResizeUint8
 
 
@@ -78,6 +78,7 @@ def test_franka_kitchen_env_observation_shape():
 
 def test_franka_kitchen_state_dimensions_match_farama_spec(franka_env):
     assert franka_env._gym_env.observation_space["observation"].shape == (59,)
+    assert franka_env.action_spec == action_spec_from_gym(franka_env._gym_env.action_space)
 
     raw_obs, _ = franka_env._gym_env.reset(seed=42)
     expected_raw = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))
@@ -119,7 +120,7 @@ def test_franka_kitchen_available_tasks():
 
 
 def test_franka_random_policy(franka_env):
-    policy = FrankaKitchenRandomPolicy()
+    policy = RandomPolicy(franka_env.action_spec)
     assert policy.action_spec.action_dim == 9
 
     obs, _ = franka_env.reset(seed=42)
@@ -130,24 +131,8 @@ def test_franka_random_policy(franka_env):
     assert torch.all(action >= -1.0) and torch.all(action <= 1.0)
 
 
-def test_franka_heuristic_policy(franka_env):
-    policy = FrankaKitchenHeuristicPolicy(momentum=0.8, noise_scale=0.2)
-    assert policy.action_spec.action_dim == 9
-
-    obs, _ = franka_env.reset(seed=42)
-    act1 = policy(obs, step=0)
-    act2 = policy(obs, step=1)
-    assert act1.shape == (9,)
-    assert act2.shape == (9,)
-    assert torch.all(act1 >= -1.0) and torch.all(act1 <= 1.0)
-    assert torch.all(act2 >= -1.0) and torch.all(act2 <= 1.0)
-
-    policy.reset()
-    assert torch.all(policy.current_action == 0.0)
-
-
 def test_franka_kitchen_collector_integration(franka_env):
-    policy = FrankaKitchenHeuristicPolicy()
+    policy = RandomPolicy(franka_env.action_spec)
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=franka_env,
@@ -180,7 +165,8 @@ def test_franka_kitchen_collector_integration(franka_env):
 
 def test_franka_neural_policy():
     image_size = (3, 64, 64)
-    policy = FrankaKitchenNeuralPolicy(image_size=image_size, hidden_size=32, num_layers=2)
+    action_spec = BoundedActionSpec.from_range(-1.0, 1.0, dim=9)
+    policy = FrankaKitchenNeuralPolicy(action_spec, image_size=image_size, hidden_size=32, num_layers=2)
 
     params = list(policy.parameters())
     assert params and all(p.requires_grad for p in params)
@@ -207,14 +193,12 @@ def test_franka_policies_share_action_contract(franka_env):
     ref_action = franka_env.action_spec.sample()
     obs = TensorDict({"render": torch.rand(3, 64, 64)}, batch_size=[])
 
-    policies = [
-        FrankaKitchenRandomPolicy(),
-        FrankaKitchenHeuristicPolicy(),
-        FrankaKitchenNeuralPolicy(image_size=(3, 64, 64)),
-    ]
-
     spec = franka_env.action_spec
     assert isinstance(spec, BoundedActionSpec)
+    policies = [
+        RandomPolicy(spec),
+        FrankaKitchenNeuralPolicy(spec, image_size=(3, 64, 64)),
+    ]
     for policy in policies:
         assert policy.action_spec == spec, type(policy).__name__
         policy.reset()

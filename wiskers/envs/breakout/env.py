@@ -3,18 +3,23 @@ ALE/Breakout environment.
 """
 
 from collections.abc import Mapping, Sequence
+from functools import cached_property
 
 import ale_py
 import gymnasium as gym
 import numpy as np
 import torch
 
+from wiskers.envs.action_spec import DiscreteActionSpec
 from wiskers.envs.gym_env import GymEnv, ObsTransform
 
 
 class BreakoutEnv(GymEnv):
     """
     ALE/Breakout-v5 environment emitting multi-modal TensorDict observations.
+
+    Action space:
+        Discrete(4) (int64[1]) — 0=NOOP, 1=FIRE, 2=RIGHT, 3=LEFT.
 
     Observation keys (batch_size=[]):
         - ``"render"`` (uint8[H, W, 3]): RGB camera frame.
@@ -40,6 +45,10 @@ class BreakoutEnv(GymEnv):
         resolved_keys = self._resolve_obs_keys(obs_keys)
         env = gym.make("ALE/Breakout-v5", render_mode="rgb_array" if "render" in resolved_keys else None)
         super().__init__(env, obs_keys=resolved_keys, obs_transforms=obs_transforms)
+
+    @cached_property
+    def action_spec(self) -> DiscreteActionSpec:
+        return DiscreteActionSpec(n=4)
 
     def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         data: dict[str, torch.Tensor] = {}

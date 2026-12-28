@@ -2,19 +2,19 @@ import numpy as np
 import pytest
 import torch
 from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
+from hydra.utils import instantiate
 from tensordict import TensorDict
 
+from wiskers.controllers.policy import ContinuousPolicy, RandomPolicy
 from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
+from wiskers.envs.gym_env import action_spec_from_gym
 from wiskers.envs.shadow_hand.env import AVAILABLE_TASKS, TASK_OBS_KEYS, ShadowHandEnv
 from wiskers.envs.shadow_hand.policies import (
-    ShadowHandHeuristicPolicy,
     ShadowHandNeuralPolicy,
-    ShadowHandPolicy,
-    ShadowHandRandomPolicy,
 )
 from wiskers.envs.utils import ResizeUint8
 from wiskers.pipeline.config import load_config
@@ -115,6 +115,7 @@ def test_shadow_hand_state_dimensions_match_farama_spec(
             assert "state:obj_qvel" not in obs.keys()
 
         assert env.action_spec.sample().shape == (20,)
+        assert env.action_spec == action_spec_from_gym(env._gym_env.action_space)
     finally:
         env.close()
 
@@ -129,7 +130,7 @@ def test_shadow_hand_available_tasks():
 
 
 def test_shadow_random_policy(shadow_env):
-    policy = ShadowHandRandomPolicy()
+    policy = RandomPolicy(shadow_env.action_spec)
     obs, _ = shadow_env.reset(seed=42)
     action = policy(obs, step=0)
     assert isinstance(action, torch.Tensor)
@@ -138,22 +139,8 @@ def test_shadow_random_policy(shadow_env):
     assert torch.all(action >= -1.0) and torch.all(action <= 1.0)
 
 
-def test_shadow_heuristic_policy(shadow_env):
-    policy = ShadowHandHeuristicPolicy(momentum=0.8, noise_scale=0.2)
-    obs, _ = shadow_env.reset(seed=42)
-    act1 = policy(obs, step=0)
-    act2 = policy(obs, step=1)
-    assert act1.shape == (20,)
-    assert act2.shape == (20,)
-    assert torch.all(act1 >= -1.0) and torch.all(act1 <= 1.0)
-    assert torch.all(act2 >= -1.0) and torch.all(act2 <= 1.0)
-
-    policy.reset()
-    assert torch.all(policy.current_action == 0.0)
-
-
 def test_shadow_hand_collector_integration(shadow_env):
-    policy = ShadowHandHeuristicPolicy()
+    policy = RandomPolicy(shadow_env.action_spec)
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
     collector = Collector(
         env=shadow_env,
@@ -183,8 +170,9 @@ def test_shadow_hand_collector_integration(shadow_env):
 
 def test_shadow_neural_policy():
     image_size = (3, 64, 64)
-    policy = ShadowHandNeuralPolicy(image_size=image_size, hidden_size=32, num_layers=2)
-    assert isinstance(policy, ShadowHandPolicy)
+    action_spec = BoundedActionSpec.from_range(-1.0, 1.0, dim=20)
+    policy = ShadowHandNeuralPolicy(action_spec, image_size=image_size, hidden_size=32, num_layers=2)
+    assert isinstance(policy, ContinuousPolicy)
 
     params = list(policy.parameters())
     assert params and all(p.requires_grad for p in params)
@@ -209,14 +197,12 @@ def test_shadow_policies_share_action_contract(shadow_env):
     ref_action = shadow_env.action_spec.sample()
     obs = TensorDict({"render": torch.rand(3, 64, 64)}, batch_size=[])
 
-    policies = [
-        ShadowHandRandomPolicy(),
-        ShadowHandHeuristicPolicy(),
-        ShadowHandNeuralPolicy(image_size=(3, 64, 64)),
-    ]
-
     spec = shadow_env.action_spec
     assert isinstance(spec, BoundedActionSpec)
+    policies = [
+        RandomPolicy(spec),
+        ShadowHandNeuralPolicy(spec, image_size=(3, 64, 64)),
+    ]
     for policy in policies:
         assert policy.action_spec == spec, type(policy).__name__
         policy.reset()
@@ -250,6 +236,12 @@ def test_shadow_hand_dataset_config():
     cfg = load_config("dataset/shadow_hand")
     assert cfg.data_module.collector.env._target_ == "wiskers.envs.shadow_hand.env.ShadowHandEnv"
     assert cfg.data_module.collector.env.show_target is False
-    assert (
-        cfg.data_module.collector.controller._target_ == "wiskers.envs.shadow_hand.policies.ShadowHandHeuristicPolicy"
-    )
+    assert cfg.data_module.collector.controller._target_ == "wiskers.controllers.policy.RandomPolicy"
+    assert cfg.data_module.collector.controller._partial_ is True
+
+    collector = instantiate(cfg.data_module.collector, _convert_="all")
+    try:
+        assert isinstance(collector.controller, RandomPolicy)
+        assert collector.controller.action_spec == collector.env.action_spec
+    finally:
+        collector.close()

@@ -11,6 +11,7 @@ from onnx import TensorProto, helper
 from safetensors.torch import save_model
 
 from wiskers.data.buffer import RolloutBuffer
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.inverted_pendulum.policies import InvertedPendulumNeuralPolicy
 from wiskers.pipeline.backends import CheckpointInference, ONNXInference, SafeTensorInference
 from wiskers.pipeline.play import PlayCLI
@@ -85,7 +86,7 @@ def test_play_cli_rolls_out_controller(tmp_path, monkeypatch):
         lambda self, *args, **kwargs: np.zeros((self.height, self.width, 3), dtype=np.uint8),
     )
 
-    policy = InvertedPendulumNeuralPolicy()
+    policy = InvertedPendulumNeuralPolicy(BoundedActionSpec.from_range(low=-3.0, high=3.0, dim=1))
     st_path = tmp_path / "pendulum_policy.safetensors"
     save_model(policy, str(st_path))
 
@@ -110,6 +111,11 @@ def test_play_cli_rolls_out_controller(tmp_path, monkeypatch):
                 "  _target_: wiskers.pipeline.backends.SafeTensorInference",
                 "  model:",
                 "    _target_: wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy",
+                "    action_spec:",
+                "      _target_: wiskers.envs.action_spec.BoundedActionSpec.from_range",
+                "      low: -3.0",
+                "      high: 3.0",
+                "      dim: 1",
             ]
         )
     )

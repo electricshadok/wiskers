@@ -3,11 +3,13 @@ CarRacing-v3 environment.
 """
 
 from collections.abc import Mapping, Sequence
+from functools import cached_property
 
 import numpy as np
 import torch
 from gymnasium.envs.box2d.car_racing import CarRacing
 
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import GymEnv, ObsTransform
 
 
@@ -46,6 +48,9 @@ class CarRacingEnv(GymEnv):
     """
     CarRacing-v3 environment (with locked gameplay zoom) emitting multi-modal TensorDict observations.
 
+    Action space:
+        Continuous 3D ``[steering (-1..1), gas (0..1), brake (0..1)]`` (float32[3]).
+
     Observation keys (batch_size=[]):
         - ``"render"`` (uint8[H, W, 3]): RGB camera frame.
         - ``"state:car"`` (float32[6]): ``[x, y, angle, vx, vy, angular_velocity]``
@@ -74,6 +79,10 @@ class CarRacingEnv(GymEnv):
         resolved_keys = self._resolve_obs_keys(obs_keys)
         env = NoZoomCarRacing(render_mode="rgb_array", show_indicators=show_indicators)
         super().__init__(env, obs_keys=resolved_keys, obs_transforms=obs_transforms)
+
+    @cached_property
+    def action_spec(self) -> BoundedActionSpec:
+        return BoundedActionSpec.from_bounds(low=(-1.0, 0.0, 0.0), high=(1.0, 1.0, 1.0))
 
     def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         car = self._gym_env.car
