@@ -8,6 +8,7 @@ from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.franka_kitchen.env import AVAILABLE_TASKS, FrankaKitchenEnv
 from wiskers.envs.franka_kitchen.policies import (
     FrankaKitchenHeuristicPolicy,
@@ -212,8 +213,10 @@ def test_franka_policies_share_action_contract(franka_env):
         FrankaKitchenNeuralPolicy(image_size=(3, 64, 64)),
     ]
 
+    spec = franka_env.action_spec
+    assert isinstance(spec, BoundedActionSpec)
     for policy in policies:
-        assert policy.action_spec == franka_env.action_spec, type(policy).__name__
+        assert policy.action_spec == spec, type(policy).__name__
         policy.reset()
         for step in range(3):
             action = policy(obs, step=step)
@@ -221,4 +224,4 @@ def test_franka_policies_share_action_contract(franka_env):
             assert isinstance(action, torch.Tensor), name
             assert action.shape == ref_action.shape, f"{name}: {action.shape} != {ref_action.shape}"
             assert action.dtype == ref_action.dtype, f"{name}: {action.dtype} != {ref_action.dtype}"
-            assert franka_env.action_spec.contains(action), name
+            assert torch.all(action >= spec.low) and torch.all(action <= spec.high), name

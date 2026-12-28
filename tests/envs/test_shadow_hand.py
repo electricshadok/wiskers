@@ -8,6 +8,7 @@ from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.shadow_hand.env import AVAILABLE_TASKS, TASK_OBS_KEYS, ShadowHandEnv
 from wiskers.envs.shadow_hand.policies import (
     ShadowHandHeuristicPolicy,
@@ -214,8 +215,10 @@ def test_shadow_policies_share_action_contract(shadow_env):
         ShadowHandNeuralPolicy(image_size=(3, 64, 64)),
     ]
 
+    spec = shadow_env.action_spec
+    assert isinstance(spec, BoundedActionSpec)
     for policy in policies:
-        assert policy.action_spec == shadow_env.action_spec, type(policy).__name__
+        assert policy.action_spec == spec, type(policy).__name__
         policy.reset()
         for step in range(3):
             action = policy(obs, step=step)
@@ -223,7 +226,7 @@ def test_shadow_policies_share_action_contract(shadow_env):
             assert isinstance(action, torch.Tensor), name
             assert action.shape == ref_action.shape, f"{name}: {action.shape} != {ref_action.shape}"
             assert action.dtype == ref_action.dtype, f"{name}: {action.dtype} != {ref_action.dtype}"
-            assert shadow_env.action_spec.contains(action), name
+            assert torch.all(action >= spec.low) and torch.all(action <= spec.high), name
 
 
 def test_shadow_hand_show_target_option():

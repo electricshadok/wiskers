@@ -51,7 +51,10 @@ def test_gym_env_builds_action_spec_from_gym_spaces():
     assert isinstance(box_env.action_spec, BoundedActionSpec)
     assert box_env.action_spec.shape == (2,)
     assert box_env.action_spec.dtype == torch.float32
-    assert box_env.action_spec.contains(box_env.action_spec.sample())
+    box_sample = box_env.action_spec.sample()
+    assert box_sample.shape == (2,)
+    assert box_sample.dtype == torch.float32
+    assert torch.all(box_sample >= box_env.action_spec.low) and torch.all(box_sample <= box_env.action_spec.high)
 
     class IntBoxGymEnv(DummyGymEnv):
         def __init__(self):
@@ -69,7 +72,10 @@ def test_gym_env_builds_action_spec_from_gym_spaces():
     disc_env = _TestGymEnv(DiscreteGymEnv(), obs_keys=["render"])
     assert isinstance(disc_env.action_spec, DiscreteActionSpec)
     assert disc_env.action_spec.n == 4
-    assert disc_env.action_spec.contains(disc_env.action_spec.sample())
+    disc_sample = disc_env.action_spec.sample()
+    assert disc_sample.shape == (1,)
+    assert disc_sample.dtype == torch.int64
+    assert 0 <= int(disc_sample.item()) < 4
 
     class UnsupportedGymEnv(DummyGymEnv):
         def __init__(self):

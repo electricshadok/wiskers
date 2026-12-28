@@ -16,12 +16,7 @@ class FrankaKitchenPolicy(ContinuousPolicy):
     """Base policy for FrankaKitchen. Continuous 9D action space (7 arm joints + 2 gripper joints)."""
 
     def __init__(self) -> None:
-        super().__init__(
-            BoundedActionSpec(
-                low=torch.full((9,), -1.0, dtype=torch.float32),
-                high=torch.full((9,), 1.0, dtype=torch.float32),
-            )
-        )
+        super().__init__(BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=9))
 
 
 class FrankaKitchenRandomPolicy(FrankaKitchenPolicy):

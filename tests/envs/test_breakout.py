@@ -8,6 +8,7 @@ from wiskers.data.datamodule import TrajectoryDataModule
 from wiskers.data.sampler import UniformChunkSampler
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
+from wiskers.envs.action_spec import DiscreteActionSpec
 from wiskers.envs.breakout.env import BreakoutEnv
 from wiskers.envs.breakout.policies import (
     BreakoutHeuristicPolicy,
@@ -229,8 +230,10 @@ def test_breakout_policies_share_action_contract():
         BreakoutNeuralPolicy(image_size=(3, 64, 64)),
     ]
 
+    spec = env.action_spec
+    assert isinstance(spec, DiscreteActionSpec)
     for policy in policies:
-        assert policy.action_spec == env.action_spec, type(policy).__name__
+        assert policy.action_spec == spec, type(policy).__name__
         policy.reset()
         for step in range(3):
             action = policy(obs, step=step)
@@ -238,6 +241,6 @@ def test_breakout_policies_share_action_contract():
             assert isinstance(action, torch.Tensor), name
             assert action.shape == ref_action.shape, f"{name}: {action.shape} != {ref_action.shape}"
             assert action.dtype == ref_action.dtype, f"{name}: {action.dtype} != {ref_action.dtype}"
-            assert env.action_spec.contains(action), name
+            assert 0 <= int(action.item()) < spec.n, name
 
     env.close()

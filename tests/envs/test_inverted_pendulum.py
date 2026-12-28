@@ -168,8 +168,10 @@ def test_inverted_pendulum_policies_share_action_contract(inverted_pendulum_env)
         InvertedPendulumNeuralPolicy(),
     ]
 
+    spec = inverted_pendulum_env.action_spec
+    assert isinstance(spec, BoundedActionSpec)
     for policy in policies:
-        assert policy.action_spec == inverted_pendulum_env.action_spec, type(policy).__name__
+        assert policy.action_spec == spec, type(policy).__name__
         policy.reset()
         for step in range(3):
             action = policy(obs, step=step)
@@ -177,7 +179,7 @@ def test_inverted_pendulum_policies_share_action_contract(inverted_pendulum_env)
             assert isinstance(action, torch.Tensor), name
             assert action.shape == ref_action.shape, f"{name}: {action.shape} != {ref_action.shape}"
             assert action.dtype == ref_action.dtype, f"{name}: {action.dtype} != {ref_action.dtype}"
-            assert inverted_pendulum_env.action_spec.contains(action), name
+            assert torch.all(action >= spec.low) and torch.all(action <= spec.high), name
 
 
 def test_inverted_pendulum_collector_integration(inverted_pendulum_env):

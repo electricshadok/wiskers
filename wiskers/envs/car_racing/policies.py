@@ -13,12 +13,7 @@ class CarRacingPolicy(ContinuousPolicy):
     """Base policy for CarRacing. Continuous action space (steering, gas, brake)."""
 
     def __init__(self) -> None:
-        super().__init__(
-            BoundedActionSpec(
-                low=torch.tensor([-1.0, 0.0, 0.0], dtype=torch.float32),
-                high=torch.tensor([1.0, 1.0, 1.0], dtype=torch.float32),
-            )
-        )
+        super().__init__(BoundedActionSpec.from_bounds(low=(-1.0, 0.0, 0.0), high=(1.0, 1.0, 1.0)))
 
 
 class CarRacingRandomPolicy(CarRacingPolicy):

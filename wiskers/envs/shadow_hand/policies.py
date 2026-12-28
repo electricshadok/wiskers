@@ -16,12 +16,7 @@ class ShadowHandPolicy(ContinuousPolicy):
     """Base policy for ShadowHand. Continuous 20D action space across all tasks."""
 
     def __init__(self) -> None:
-        super().__init__(
-            BoundedActionSpec(
-                low=torch.full((20,), -1.0, dtype=torch.float32),
-                high=torch.full((20,), 1.0, dtype=torch.float32),
-            )
-        )
+        super().__init__(BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=20))
 
 
 class ShadowHandRandomPolicy(ShadowHandPolicy):

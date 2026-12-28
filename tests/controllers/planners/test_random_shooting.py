@@ -71,7 +71,7 @@ def test_random_shooting_action_shape_dtype_and_bounds():
 
     assert action.shape == (3,)
     assert action.dtype == torch.float32
-    assert spec.contains(action)
+    assert torch.all(action >= low) and torch.all(action <= high)
 
 
 def test_random_shooting_selects_high_return_action():

@@ -8,6 +8,7 @@ from wiskers.data.buffer import ReplayBuffer
 from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
+from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.adroit_hand.env import AVAILABLE_TASKS, AdroitHandEnv
 from wiskers.envs.adroit_hand.policies import (
     AdroitHandHeuristicPolicy,
@@ -204,8 +205,10 @@ def test_adroit_policies_share_action_contract(adroit_env):
         AdroitHandNeuralPolicy(image_size=(3, 64, 64), action_dim=28),
     ]
 
+    spec = adroit_env.action_spec
+    assert isinstance(spec, BoundedActionSpec)
     for policy in policies:
-        assert policy.action_spec == adroit_env.action_spec, type(policy).__name__
+        assert policy.action_spec == spec, type(policy).__name__
         policy.reset()
         for step in range(3):
             action = policy(obs, step=step)
@@ -213,4 +216,4 @@ def test_adroit_policies_share_action_contract(adroit_env):
             assert isinstance(action, torch.Tensor), name
             assert action.shape == ref_action.shape, f"{name}: {action.shape} != {ref_action.shape}"
             assert action.dtype == ref_action.dtype, f"{name}: {action.dtype} != {ref_action.dtype}"
-            assert adroit_env.action_spec.contains(action), name
+            assert torch.all(action >= spec.low) and torch.all(action <= spec.high), name

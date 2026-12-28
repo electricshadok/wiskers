@@ -2,8 +2,9 @@
 PyTorch-native action space specifications independent of any environment backend.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Protocol, Self, runtime_checkable
 
 import torch
 
@@ -21,10 +22,6 @@ class ActionSpec(Protocol):
     @property
     def action_dim(self) -> int: ...
 
-    def contains(self, action: torch.Tensor) -> bool:
-        """Return True if ``action`` satisfies shape, dtype, and value constraints."""
-        ...
-
     def sample(self) -> torch.Tensor:
         """Sample a valid random action tensor conforming to this specification."""
         ...
@@ -32,30 +29,25 @@ class ActionSpec(Protocol):
 
 @dataclass(frozen=True)
 class DiscreteActionSpec:
-    """Single categorical discrete action in ``{0, ..., n - 1}`` with shape ``(1,)``."""
+    """Single categorical discrete action in ``{0, ..., n - 1}`` with shape ``(1,)`` and dtype ``int64``."""
 
     n: int
-    dtype: torch.dtype = torch.int64
 
     def __post_init__(self) -> None:
         if self.n <= 0:
             raise ValueError(f"n must be positive, got {self.n}.")
-        if self.dtype.is_floating_point or self.dtype == torch.bool:
-            raise ValueError(f"DiscreteActionSpec requires an integer dtype, got {self.dtype}.")
 
     @property
     def shape(self) -> tuple[int, ...]:
         return (1,)
 
     @property
+    def dtype(self) -> torch.dtype:
+        return torch.int64
+
+    @property
     def action_dim(self) -> int:
         return 1
-
-    def contains(self, action: torch.Tensor) -> bool:
-        if action.shape != self.shape or action.dtype != self.dtype:
-            return False
-        val = int(action.item())
-        return 0 <= val < self.n
 
     def sample(self) -> torch.Tensor:
         return torch.randint(0, self.n, self.shape, dtype=self.dtype)
@@ -97,18 +89,47 @@ class BoundedActionSpec:
         return self.low.shape[0]
 
     def __eq__(self, other: object) -> bool:
+        """
+        Custom equality because default dataclass ``__eq__`` uses tensor ``==``, which returns a
+        boolean tensor and raises on multi-element tensors, mismatched shapes, or mismatched devices.
+        Checking devices first and comparing with ``torch.equal`` validates shape, dtype, and values.
+        """
         if not isinstance(other, BoundedActionSpec):
             return NotImplemented
         if self.low.device != other.low.device:
             return False
         return torch.equal(self.low, other.low) and torch.equal(self.high, other.high)
 
-    def contains(self, action: torch.Tensor) -> bool:
-        if action.shape != self.shape or action.dtype != self.dtype:
-            return False
-        low = self.low.to(action.device)
-        high = self.high.to(action.device)
-        return bool(torch.all(action >= low) and torch.all(action <= high))
+    @classmethod
+    def from_range(
+        cls,
+        low: float,
+        high: float,
+        dim: int = 1,
+        dtype: torch.dtype = torch.float32,
+        device: torch.device | str | None = None,
+    ) -> Self:
+        """Build a spec with uniform ``[low, high]`` bounds across ``dim`` dimensions."""
+        if dim <= 0:
+            raise ValueError(f"dim must be positive, got {dim}.")
+        return cls(
+            low=torch.full((dim,), low, dtype=dtype, device=device),
+            high=torch.full((dim,), high, dtype=dtype, device=device),
+        )
+
+    @classmethod
+    def from_bounds(
+        cls,
+        low: Sequence[float],
+        high: Sequence[float],
+        dtype: torch.dtype = torch.float32,
+        device: torch.device | str | None = None,
+    ) -> Self:
+        """Build a spec from per-dimension ``low`` and ``high`` bound sequences."""
+        return cls(
+            low=torch.tensor(low, dtype=dtype, device=device),
+            high=torch.tensor(high, dtype=dtype, device=device),
+        )
 
     def sample(self) -> torch.Tensor:
         return self.low + torch.rand(self.shape, dtype=self.dtype, device=self.low.device) * (self.high - self.low)

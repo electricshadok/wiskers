@@ -16,12 +16,7 @@ class AdroitHandPolicy(ContinuousPolicy):
     """Base policy for AdroitHand. Continuous action space (24..30 DoF depending on task)."""
 
     def __init__(self, action_dim: int = 28) -> None:
-        super().__init__(
-            BoundedActionSpec(
-                low=torch.full((action_dim,), -1.0, dtype=torch.float32),
-                high=torch.full((action_dim,), 1.0, dtype=torch.float32),
-            )
-        )
+        super().__init__(BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=action_dim))
 
 
 class AdroitHandRandomPolicy(AdroitHandPolicy):

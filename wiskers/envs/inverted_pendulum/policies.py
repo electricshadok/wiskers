@@ -15,12 +15,7 @@ class InvertedPendulumPolicy(ContinuousPolicy):
     """Base policy for InvertedPendulum. Continuous 1D action space (cart force in [-3.0, 3.0] N)."""
 
     def __init__(self) -> None:
-        super().__init__(
-            BoundedActionSpec(
-                low=torch.tensor([-3.0], dtype=torch.float32),
-                high=torch.tensor([3.0], dtype=torch.float32),
-            )
-        )
+        super().__init__(BoundedActionSpec.from_range(low=-3.0, high=3.0, dim=1))
 
 
 class InvertedPendulumNeuralPolicy(InvertedPendulumPolicy):

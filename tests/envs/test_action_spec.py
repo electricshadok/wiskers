@@ -14,18 +14,14 @@ def test_discrete_action_spec():
     assert spec.dtype == torch.int64
 
     sample = spec.sample()
-    assert spec.contains(sample)
-    assert not spec.contains(torch.tensor([4], dtype=torch.int64))
-    assert not spec.contains(torch.tensor([-1], dtype=torch.int64))
-    assert not spec.contains(torch.tensor([1.0], dtype=torch.float32))
-    assert not spec.contains(torch.tensor(1, dtype=torch.int64))
+    assert sample.shape == (1,)
+    assert sample.dtype == torch.int64
+    assert 0 <= int(sample.item()) < 4
 
     with pytest.raises(FrozenInstanceError):
         setattr(spec, "n", 2)
     with pytest.raises(ValueError):
         DiscreteActionSpec(n=0)
-    with pytest.raises(ValueError):
-        DiscreteActionSpec(n=4, dtype=torch.float32)
 
 
 def test_bounded_action_spec_float():
@@ -41,14 +37,61 @@ def test_bounded_action_spec_float():
     assert spec != BoundedActionSpec(low=torch.full((3,), -1.0), high=torch.full((3,), 1.0))
 
     sample = spec.sample()
-    assert spec.contains(sample)
-    assert not spec.contains(torch.tensor([0.0, 0.0, 2.0], dtype=torch.float32))
-    assert not spec.contains(torch.tensor([-3.0, 0.0, 0.0], dtype=torch.float32))
-    assert not spec.contains(torch.tensor([0, 0, 0], dtype=torch.int64))
-    assert not spec.contains(torch.tensor([0.0, 0.0], dtype=torch.float32))
+    assert sample.shape == (3,)
+    assert sample.dtype == torch.float32
+    assert torch.all(sample >= spec.low) and torch.all(sample <= spec.high)
 
     with pytest.raises(FrozenInstanceError):
         setattr(spec, "low", torch.zeros(3))
+
+
+def test_bounded_action_spec_from_range():
+    spec = BoundedActionSpec.from_range(low=-2.0, high=1.0, dim=3)
+    assert isinstance(spec, ActionSpec)
+    assert spec == BoundedActionSpec(low=torch.full((3,), -2.0), high=torch.full((3,), 1.0))
+    assert spec.shape == (3,)
+    assert spec.dtype == torch.float32
+
+    default_dim = BoundedActionSpec.from_range(low=-3.0, high=3.0)
+    assert default_dim.shape == (1,)
+    assert default_dim.action_dim == 1
+
+    float64_spec = BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=2, dtype=torch.float64)
+    assert float64_spec.dtype == torch.float64
+
+    with pytest.raises(ValueError, match="dim must be positive"):
+        BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=0)
+    with pytest.raises(ValueError, match="dim must be positive"):
+        BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=-1)
+    with pytest.raises(ValueError):
+        BoundedActionSpec.from_range(low=2.0, high=1.0, dim=2)
+    with pytest.raises(ValueError, match="floating-point"):
+        BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=2, dtype=torch.int64)
+    with pytest.raises(ValueError, match="finite"):
+        BoundedActionSpec.from_range(low=float("-inf"), high=1.0, dim=2)
+
+
+def test_bounded_action_spec_from_bounds():
+    spec = BoundedActionSpec.from_bounds(low=(-1.0, 0.0, 0.0), high=(1.0, 1.0, 1.0))
+    assert isinstance(spec, ActionSpec)
+    assert spec == BoundedActionSpec(
+        low=torch.tensor([-1.0, 0.0, 0.0], dtype=torch.float32),
+        high=torch.tensor([1.0, 1.0, 1.0], dtype=torch.float32),
+    )
+    assert spec.shape == (3,)
+    assert spec.dtype == torch.float32
+
+    float64_spec = BoundedActionSpec.from_bounds(low=(-1.0, 0.0), high=(1.0, 2.0), dtype=torch.float64)
+    assert float64_spec.dtype == torch.float64
+
+    with pytest.raises(ValueError):
+        BoundedActionSpec.from_bounds(low=(), high=())
+    with pytest.raises(ValueError):
+        BoundedActionSpec.from_bounds(low=(0.0, 0.0), high=(1.0,))
+    with pytest.raises(ValueError):
+        BoundedActionSpec.from_bounds(low=(2.0, 0.0), high=(1.0, 1.0))
+    with pytest.raises(ValueError, match="floating-point"):
+        BoundedActionSpec.from_bounds(low=(0.0, 0.0), high=(1.0, 1.0), dtype=torch.int64)
 
 
 def test_bounded_action_spec_validation():
@@ -94,4 +137,14 @@ def test_bounded_action_spec_device():
         assert cpu_spec != dev_spec
         sample = dev_spec.sample()
         assert sample.device == dev_spec.low.device
-        assert dev_spec.contains(sample)
+        assert sample.shape == dev_spec.shape
+        assert sample.dtype == dev_spec.dtype
+        assert torch.all(sample >= dev_spec.low) and torch.all(sample <= dev_spec.high)
+
+        range_spec = BoundedActionSpec.from_range(-1.0, 1.0, dim=3, device=device)
+        assert range_spec.low.device == dev_spec.low.device
+        assert range_spec.high.device == dev_spec.high.device
+
+        bounds_spec = BoundedActionSpec.from_bounds((-1.0, 0.0), (1.0, 2.0), device=device)
+        assert bounds_spec.low.device == dev_spec.low.device
+        assert bounds_spec.high.device == dev_spec.high.device
