@@ -4,8 +4,30 @@ defaults:
   - algorithm: reinforce
   - _self_
 
+# State-only collection (no render)
+transform:
+  render_key: null
+
+# Attach InvertedPendulum's state-based Gaussian policy
+algorithm:
+  policy:
+    _target_: wiskers.envs.inverted_pendulum.policies.InvertedPendulumNeuralPolicy
+    action_spec:
+      _target_: wiskers.envs.action_spec.BoundedActionSpec.from_range
+      low: -3.0
+      high: 3.0
+      dim: 1
+    hidden_size: 64
+    num_layers: 2
+
 # Override ReplayBuffer -> RolloutBuffer + finite SamplerWithoutReplacement for on-policy REINFORCE
 data_module:
+  collector:
+    env:
+      obs_keys: ["state:qpos", "state:qvel"]
+    num_episodes: 10
+    min_steps: 1
+    verbose: false
   buffer:
     _target_: wiskers.data.buffer.RolloutBuffer
     storage:
@@ -31,7 +53,7 @@ export_safetensors: False
 
 # Lightning Fabric Config
 fabric:
-  accelerator: "auto"
+  accelerator: "cpu"  # Faster than MPS/CUDA for tiny state-only MLPs with single-env rollouts; use "auto" for vision or batched envs
   devices: 1
   precision: "32-true"
 
@@ -41,7 +63,7 @@ training:
   limit_train_batches: null
   limit_val_batches: null
   limit_test_batches: null
-  log_every_n_steps: 10
+  log_every_n_steps: 1
   checkpoint_monitor: "val/mean_return"
   checkpoint_mode: "max"
   early_stopping: false

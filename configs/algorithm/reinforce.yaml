@@ -1,5 +1,10 @@
 # REINFORCE — Monte Carlo Policy Gradient (Williams, 1992)
 algorithm:
   _target_: wiskers.algorithms.reinforce.REINFORCE
-  learning_rate: 3e-4
+  learning_rate: 3e-3
   gamma: 0.99
+  baseline_momentum: 0.9    # Scalar moving-average baseline b (set null for pure REINFORCE)
+  normalize_returns: false  # Standardize advantages per iteration (if true, cancels any constant scalar baseline b)
+  ent_coef: 0.0
+  max_grad_norm: 0.5
+  eval_episodes: 5

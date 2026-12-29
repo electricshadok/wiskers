@@ -2,6 +2,7 @@ import argparse
 import os
 import pathlib
 import shutil
+import sys
 from contextlib import nullcontext
 from typing import Any
 
@@ -15,6 +16,10 @@ from torch.profiler import ProfilerActivity
 
 from wiskers.pipeline.callbacks import BestCheckpointer, EarlyStopper
 from wiskers.pipeline.config import load_config
+
+
+_ANSI_BOLD_RED = "\033[1;31m"
+_ANSI_RESET = "\033[0m"
 
 
 def _build_profiler(enabled: bool, fabric: Fabric, log_dir: str) -> Any:
@@ -72,6 +77,11 @@ class TrainCLI:
         fabric_args = dict(self.config.get("fabric", {}))
         fabric = Fabric(loggers=loggers, **fabric_args)
         fabric.launch()
+        if fabric.device.type == "cpu":
+            msg = "[TrainCLI] Running on CPU (set fabric.accelerator='auto' to use GPU/MPS when available)."
+            if sys.stdout.isatty():
+                msg = f"{_ANSI_BOLD_RED}{msg}{_ANSI_RESET}"
+            fabric.print(msg)
         return fabric
 
     def _setup_logging_and_checkpointing(self) -> None:
