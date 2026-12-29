@@ -13,6 +13,9 @@ from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import GymEnv, ObsTransform
 
 
+OBS_KEYS: tuple[str, ...] = ("render", "state:car", "state:wheels")
+
+
 class NoZoomCarRacing(CarRacing):
     """
     Subclass of CarRacing that locks the camera zoom immediately to gameplay scale (t=1.0),
@@ -68,8 +71,6 @@ class CarRacingEnv(GymEnv):
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    available_obs_keys: tuple[str, ...] = ("render", "state:car", "state:wheels")
-
     def __init__(
         self,
         obs_keys: Sequence[str],
@@ -79,6 +80,10 @@ class CarRacingEnv(GymEnv):
         resolved_keys = self._resolve_obs_keys(obs_keys)
         env = NoZoomCarRacing(render_mode="rgb_array", show_indicators=show_indicators)
         super().__init__(env, obs_keys=resolved_keys, obs_transforms=obs_transforms)
+
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return OBS_KEYS
 
     @cached_property
     def action_spec(self) -> BoundedActionSpec:

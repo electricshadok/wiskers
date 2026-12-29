@@ -14,6 +14,9 @@ from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 
 
+OBS_KEYS: tuple[str, ...] = ("render", "state:qpos", "state:qvel")
+
+
 class InvertedPendulumEnv(MujocoEnv):
     """
     InvertedPendulum-v5 environment emitting multi-modal TensorDict observations.
@@ -38,8 +41,6 @@ class InvertedPendulumEnv(MujocoEnv):
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    available_obs_keys: tuple[str, ...] = ("render", "state:qpos", "state:qvel")
-
     def __init__(
         self,
         obs_keys: Sequence[str],
@@ -58,6 +59,10 @@ class InvertedPendulumEnv(MujocoEnv):
             reset_noise_scale=reset_noise_scale,
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
+
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return OBS_KEYS
 
     @cached_property
     def action_spec(self) -> BoundedActionSpec:

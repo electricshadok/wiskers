@@ -10,7 +10,7 @@ from wiskers.data.sampler import UniformChunkSampler
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import DiscreteActionSpec
-from wiskers.envs.breakout.env import BreakoutEnv
+from wiskers.envs.breakout.env import OBS_KEYS, BreakoutEnv
 from wiskers.envs.breakout.policies import (
     BreakoutHeuristicPolicy,
     BreakoutNeuralPolicy,
@@ -20,7 +20,7 @@ from wiskers.envs.gym_env import action_spec_from_gym
 
 
 def test_breakout_env_observation_shape_and_ram():
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     try:
         assert env._gym_env.unwrapped.ale.getRAMSize() == 128
         assert env.action_spec == action_spec_from_gym(env._gym_env.action_space)
@@ -53,7 +53,7 @@ def test_breakout_env_observation_shape_and_ram():
 
 
 def test_breakout_datamodule_init():
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     policy = BreakoutHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=100), sampler=UniformChunkSampler(num_steps=20))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -73,7 +73,7 @@ def test_breakout_datamodule_init():
 
 
 def test_breakout_datamodule_validation():
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     policy = BreakoutHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=50))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -108,7 +108,7 @@ def test_breakout_datamodule_validation():
 
 
 def test_breakout_datamodule_setup_and_dataloader():
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     policy = BreakoutHeuristicPolicy(env.action_spec, epsilon=0.0)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -148,7 +148,7 @@ def test_breakout_datamodule_custom_policy():
         def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
             return torch.tensor([1], dtype=torch.long)
 
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     policy = ConstantFirePolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -166,7 +166,7 @@ def test_breakout_datamodule_custom_policy():
 
 
 def test_breakout_random_policy():
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     policy = BreakoutRandomPolicy(env.action_spec, fire_frequency=5)
     obs, _ = env.reset(seed=42)
     assert policy.action_spec.action_dim == 1
@@ -176,7 +176,7 @@ def test_breakout_random_policy():
 
 
 def test_breakout_datamodule_with_sampler():
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     policy = BreakoutHeuristicPolicy(env.action_spec, epsilon=0.0)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -222,7 +222,7 @@ def test_breakout_neural_policy():
 
 
 def test_breakout_policies_share_action_contract():
-    env = BreakoutEnv(obs_keys=BreakoutEnv.available_obs_keys)
+    env = BreakoutEnv(obs_keys=OBS_KEYS)
     ref_action = env.action_spec.sample()
     obs = TensorDict({"render": torch.rand(3, 64, 64)}, batch_size=[])
 

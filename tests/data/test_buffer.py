@@ -417,7 +417,9 @@ def test_collector_with_rollout_buffer():
             return np.zeros((4, 4, 3), dtype=np.uint8), 1.0, self.step_count >= 5, False, {}
 
     class _WrapEnv(GymEnv):
-        available_obs_keys = ("render",)
+        @property
+        def available_obs_keys(self) -> tuple[str, ...]:
+            return ("render",)
 
         @cached_property
         def action_spec(self) -> ActionSpec:

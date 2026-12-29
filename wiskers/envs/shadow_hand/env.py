@@ -92,7 +92,6 @@ class ShadowHandEnv(MujocoEnv):
 
         self.task = task_key
         self.show_target = show_target
-        self.available_obs_keys: tuple[str, ...] = TASK_OBS_KEYS[task_key]
 
         resolved_keys = self._resolve_obs_keys(obs_keys)
         want_render = "render" in resolved_keys
@@ -104,6 +103,10 @@ class ShadowHandEnv(MujocoEnv):
 
         if want_render and not show_target:
             self._hide_target_visuals()
+
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return TASK_OBS_KEYS[self.task]
 
     @cached_property
     def action_spec(self) -> BoundedActionSpec:

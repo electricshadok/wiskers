@@ -10,7 +10,7 @@ from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
-from wiskers.envs.franka_kitchen.env import AVAILABLE_TASKS, FrankaKitchenEnv
+from wiskers.envs.franka_kitchen.env import AVAILABLE_TASKS, OBS_KEYS, FrankaKitchenEnv
 from wiskers.envs.franka_kitchen.policies import (
     FrankaKitchenNeuralPolicy,
 )
@@ -31,7 +31,7 @@ def mock_mujoco_renderer(monkeypatch):
 @pytest.fixture
 def franka_env():
     env = FrankaKitchenEnv(
-        obs_keys=FrankaKitchenEnv.available_obs_keys,
+        obs_keys=OBS_KEYS,
         tasks_to_complete=["microwave"],
         obs_transforms={"render": ResizeUint8((64, 64))},
     )
@@ -40,7 +40,7 @@ def franka_env():
 
 
 def test_franka_kitchen_env_observation_shape():
-    env = FrankaKitchenEnv(obs_keys=FrankaKitchenEnv.available_obs_keys, tasks_to_complete=["microwave"])
+    env = FrankaKitchenEnv(obs_keys=OBS_KEYS, tasks_to_complete=["microwave"])
     obs, info = env.reset(seed=42)
     assert isinstance(obs, TensorDict)
     assert obs.batch_size == torch.Size([])
@@ -101,7 +101,7 @@ def test_franka_kitchen_state_dimensions_match_farama_spec(franka_env):
 
 
 def test_franka_kitchen_env_multiple_tasks():
-    env = FrankaKitchenEnv(obs_keys=FrankaKitchenEnv.available_obs_keys, tasks_to_complete=["microwave", "kettle"])
+    env = FrankaKitchenEnv(obs_keys=OBS_KEYS, tasks_to_complete=["microwave", "kettle"])
     obs, _ = env.reset(seed=0)
     assert isinstance(obs, TensorDict)
     assert obs["render"].shape == (480, 480, 3)
@@ -110,7 +110,7 @@ def test_franka_kitchen_env_multiple_tasks():
 
 def test_franka_kitchen_env_invalid_task():
     with pytest.raises(ValueError, match="Unknown task"):
-        FrankaKitchenEnv(obs_keys=FrankaKitchenEnv.available_obs_keys, tasks_to_complete=["non_existent_task"])
+        FrankaKitchenEnv(obs_keys=OBS_KEYS, tasks_to_complete=["non_existent_task"])
 
 
 def test_franka_kitchen_available_tasks():

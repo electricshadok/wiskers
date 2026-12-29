@@ -25,7 +25,9 @@ class DummyGymEnv(gym.Env):
 
 
 class _TestGymEnv(GymEnv):
-    available_obs_keys = ("render",)
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return ("render",)
 
     @cached_property
     def action_spec(self) -> ActionSpec:
@@ -116,7 +118,9 @@ def test_gym_env_obs_keys_and_transforms_validation():
         _TestGymEnv(DummyGymEnv(), obs_keys=["render"], obs_transforms={"unknown": None})
 
     class BrokenGymEnv(GymEnv):
-        available_obs_keys = ("render", "missing")
+        @property
+        def available_obs_keys(self) -> tuple[str, ...]:
+            return ("render", "missing")
 
         @cached_property
         def action_spec(self) -> ActionSpec:

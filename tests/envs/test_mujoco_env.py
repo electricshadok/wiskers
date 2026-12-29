@@ -4,9 +4,12 @@ import torch
 from gymnasium.envs.mujoco.mujoco_rendering import MujocoRenderer
 from hydra.utils import instantiate
 
+from wiskers.envs.adroit_hand.env import OBS_KEYS as ADROIT_OBS_KEYS
 from wiskers.envs.adroit_hand.env import AdroitHandEnv
+from wiskers.envs.franka_kitchen.env import OBS_KEYS as FRANKA_OBS_KEYS
 from wiskers.envs.franka_kitchen.env import FrankaKitchenEnv
 from wiskers.envs.gym_env import GymEnv
+from wiskers.envs.inverted_pendulum.env import OBS_KEYS as PENDULUM_OBS_KEYS
 from wiskers.envs.inverted_pendulum.env import InvertedPendulumEnv
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 from wiskers.envs.shadow_hand.env import TASK_OBS_KEYS as SHADOW_HAND_TASK_OBS_KEYS
@@ -33,9 +36,9 @@ def test_mujoco_envs_inherit_from_mujoco_env():
 
 def test_mujoco_env_default_physics_across_envs():
     env_factories = (
-        lambda: InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys),
-        lambda: FrankaKitchenEnv(obs_keys=FrankaKitchenEnv.available_obs_keys, tasks_to_complete=["microwave"]),
-        lambda: AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task="door"),
+        lambda: InvertedPendulumEnv(obs_keys=PENDULUM_OBS_KEYS),
+        lambda: FrankaKitchenEnv(obs_keys=FRANKA_OBS_KEYS, tasks_to_complete=["microwave"]),
+        lambda: AdroitHandEnv(obs_keys=ADROIT_OBS_KEYS, task="door"),
         lambda: ShadowHandEnv(obs_keys=SHADOW_HAND_TASK_OBS_KEYS["block"], task="block"),
     )
     for factory in env_factories:
@@ -68,7 +71,7 @@ def test_mujoco_physics_validation():
 
 
 def test_mujoco_env_physics_overrides_and_reset_persistence():
-    with InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys) as nom_env:
+    with InvertedPendulumEnv(obs_keys=PENDULUM_OBS_KEYS) as nom_env:
         nom_friction = nom_env.model.geom_friction.copy()
         nom_mass = nom_env.model.body_mass.copy()
         nom_inertia = nom_env.model.body_inertia.copy()
@@ -82,7 +85,7 @@ def test_mujoco_env_physics_overrides_and_reset_persistence():
         mass_scale=1.5,
         damping_scale=2.0,
     )
-    with InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys, physics=override) as env:
+    with InvertedPendulumEnv(obs_keys=PENDULUM_OBS_KEYS, physics=override) as env:
         for _ in range(2):
             assert env.gravity == pytest.approx((1.0, -2.0, -3.5))
             assert env.timestep == pytest.approx(0.005)
@@ -95,7 +98,7 @@ def test_mujoco_env_physics_overrides_and_reset_persistence():
 
 
 def test_mujoco_env_apply_physics_is_idempotent_and_restorable():
-    with InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys) as env:
+    with InvertedPendulumEnv(obs_keys=PENDULUM_OBS_KEYS) as env:
         nom_gravity = env.gravity
         nom_timestep = env.timestep
         nom_friction = env.model.geom_friction.copy()
@@ -127,7 +130,7 @@ def test_mujoco_env_physics_affects_simulation():
     zero_action = torch.zeros(1, dtype=torch.float32)
 
     with InvertedPendulumEnv(
-        obs_keys=InvertedPendulumEnv.available_obs_keys,
+        obs_keys=PENDULUM_OBS_KEYS,
         physics=MujocoPhysics(gravity=(0.0, 0.0, 0.0)),
     ) as zero_g_env:
         obs_zero, _ = zero_g_env.reset(seed=0)
@@ -135,7 +138,7 @@ def test_mujoco_env_physics_affects_simulation():
             obs_zero, _, _, _, _ = zero_g_env.step(zero_action)
 
     with InvertedPendulumEnv(
-        obs_keys=InvertedPendulumEnv.available_obs_keys,
+        obs_keys=PENDULUM_OBS_KEYS,
         physics=MujocoPhysics(gravity=(0.0, 0.0, -25.0)),
     ) as high_g_env:
         obs_high, _ = high_g_env.reset(seed=0)
@@ -146,7 +149,7 @@ def test_mujoco_env_physics_affects_simulation():
 
     push_action = torch.tensor([1.0], dtype=torch.float32)
     with InvertedPendulumEnv(
-        obs_keys=InvertedPendulumEnv.available_obs_keys,
+        obs_keys=PENDULUM_OBS_KEYS,
         physics=MujocoPhysics(damping_scale=0.0),
     ) as no_damp_env:
         obs_no_damp, _ = no_damp_env.reset(seed=0)
@@ -154,7 +157,7 @@ def test_mujoco_env_physics_affects_simulation():
             obs_no_damp, _, _, _, _ = no_damp_env.step(push_action)
 
     with InvertedPendulumEnv(
-        obs_keys=InvertedPendulumEnv.available_obs_keys,
+        obs_keys=PENDULUM_OBS_KEYS,
         physics=MujocoPhysics(damping_scale=10.0),
     ) as high_damp_env:
         obs_high_damp, _ = high_damp_env.reset(seed=0)
@@ -166,7 +169,7 @@ def test_mujoco_env_physics_affects_simulation():
 
 def test_mujoco_env_render_frame_none_raises(monkeypatch):
     monkeypatch.setattr(MujocoRenderer, "render", lambda self, *args, **kwargs: None)
-    with InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys) as env:
+    with InvertedPendulumEnv(obs_keys=PENDULUM_OBS_KEYS) as env:
         with pytest.raises(RuntimeError, match="render\\(\\) returned None"):
             env.reset(seed=0)
 
@@ -196,7 +199,7 @@ def test_mujoco_env_obs_keys_and_transforms(monkeypatch):
     with pytest.raises(KeyError, match="state:obj_qvel"):
         ShadowHandEnv(task="reach", obs_keys=["render"], obs_transforms={"state:obj_qvel": None})
 
-    with InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys) as nom_env:
+    with InvertedPendulumEnv(obs_keys=PENDULUM_OBS_KEYS) as nom_env:
         nom_obs, _ = nom_env.reset(seed=0)
         nom_step_obs, _, _, _, _ = nom_env.step(torch.zeros(1))
 

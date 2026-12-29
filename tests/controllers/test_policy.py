@@ -118,7 +118,9 @@ def test_env_policies_inherit_from_policy():
 
 
 class _WrapEnv(GymEnv):
-    available_obs_keys = ("render",)
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return ("render",)
 
     @cached_property
     def action_spec(self) -> ActionSpec:

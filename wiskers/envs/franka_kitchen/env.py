@@ -27,6 +27,14 @@ AVAILABLE_TASKS: tuple[str, ...] = (
     "kettle",
 )
 
+OBS_KEYS: tuple[str, ...] = (
+    "render",
+    "state:robot_qpos",
+    "state:robot_qvel",
+    "state:obj_qpos",
+    "state:obj_qvel",
+)
+
 
 class FrankaKitchenEnv(MujocoEnv):
     """
@@ -61,14 +69,6 @@ class FrankaKitchenEnv(MujocoEnv):
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    available_obs_keys: tuple[str, ...] = (
-        "render",
-        "state:robot_qpos",
-        "state:robot_qvel",
-        "state:obj_qpos",
-        "state:obj_qvel",
-    )
-
     def __init__(
         self,
         obs_keys: Sequence[str],
@@ -91,6 +91,10 @@ class FrankaKitchenEnv(MujocoEnv):
             render_mode="rgb_array" if "render" in resolved_keys else None,
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
+
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return OBS_KEYS
 
     @cached_property
     def action_spec(self) -> BoundedActionSpec:

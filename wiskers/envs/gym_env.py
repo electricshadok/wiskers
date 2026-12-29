@@ -22,8 +22,8 @@ class GymEnv(ABC):
     Base adapter between Gymnasium and PyTorch.
 
     Translates PyTorch Tensor actions to Gymnasium environment inputs and wraps
-    observations into TensorDicts. Subclasses declare ``available_obs_keys`` and
-    implement ``action_spec`` and ``_process_obs`` to define their action contract
+    observations into TensorDicts. Subclasses implement ``available_obs_keys``,
+    ``action_spec``, and ``_process_obs`` to define their observation/action contract
     and environment-specific observation fields.
 
     Args:
@@ -34,8 +34,6 @@ class GymEnv(ABC):
             (or ``None`` to keep unchanged). Transforms for keys excluded by ``obs_keys``
             are ignored.
     """
-
-    available_obs_keys: tuple[str, ...] = ()
 
     def __init__(
         self,
@@ -55,6 +53,12 @@ class GymEnv(ABC):
                     )
                 if fn is not None and key in self.obs_keys:
                     self._obs_transforms[key] = fn
+
+    @property
+    @abstractmethod
+    def available_obs_keys(self) -> tuple[str, ...]:
+        """All observation keys this environment can emit."""
+        ...
 
     @property
     @abstractmethod

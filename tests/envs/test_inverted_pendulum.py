@@ -13,7 +13,7 @@ from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
 from wiskers.envs.gym_env import action_spec_from_gym
-from wiskers.envs.inverted_pendulum.env import InvertedPendulumEnv
+from wiskers.envs.inverted_pendulum.env import OBS_KEYS, InvertedPendulumEnv
 from wiskers.envs.inverted_pendulum.policies import InvertedPendulumNeuralPolicy
 from wiskers.envs.utils import ResizeUint8
 from wiskers.pipeline.config import load_config
@@ -32,7 +32,7 @@ def mock_mujoco_renderer(monkeypatch):
 @pytest.fixture
 def inverted_pendulum_env():
     env = InvertedPendulumEnv(
-        obs_keys=InvertedPendulumEnv.available_obs_keys,
+        obs_keys=OBS_KEYS,
         obs_transforms={"render": ResizeUint8((64, 64))},
     )
     yield env
@@ -40,7 +40,7 @@ def inverted_pendulum_env():
 
 
 def test_inverted_pendulum_env_observation_shape():
-    env = InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys)
+    env = InvertedPendulumEnv(obs_keys=OBS_KEYS)
     try:
         assert isinstance(env.action_spec, BoundedActionSpec)
         assert torch.equal(env.action_spec.low, torch.tensor([-3.0], dtype=torch.float32))
@@ -100,7 +100,7 @@ def test_inverted_pendulum_state_dimensions_match_gymnasium_spec(inverted_pendul
 
 
 def test_inverted_pendulum_reset_noise_scale():
-    env = InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys, reset_noise_scale=0.0)
+    env = InvertedPendulumEnv(obs_keys=OBS_KEYS, reset_noise_scale=0.0)
     try:
         obs, _ = env.reset(seed=42)
         assert torch.all(obs["state:qpos"] == 0.0)
@@ -109,7 +109,7 @@ def test_inverted_pendulum_reset_noise_scale():
         env.close()
 
     with pytest.raises(ValueError, match="reset_noise_scale must be non-negative"):
-        InvertedPendulumEnv(obs_keys=InvertedPendulumEnv.available_obs_keys, reset_noise_scale=-0.1)
+        InvertedPendulumEnv(obs_keys=OBS_KEYS, reset_noise_scale=-0.1)
 
 
 def test_inverted_pendulum_neural_policy():

@@ -12,7 +12,7 @@ from wiskers.data.collector import Collector
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
-from wiskers.envs.adroit_hand.env import AVAILABLE_TASKS, AdroitHandEnv
+from wiskers.envs.adroit_hand.env import AVAILABLE_TASKS, OBS_KEYS, AdroitHandEnv
 from wiskers.envs.adroit_hand.policies import (
     AdroitHandNeuralPolicy,
 )
@@ -33,7 +33,7 @@ def mock_mujoco_renderer(monkeypatch):
 @pytest.fixture
 def adroit_env():
     env = AdroitHandEnv(
-        obs_keys=AdroitHandEnv.available_obs_keys,
+        obs_keys=OBS_KEYS,
         task="door",
         obs_transforms={"render": ResizeUint8((64, 64))},
     )
@@ -42,7 +42,7 @@ def adroit_env():
 
 
 def test_adroit_hand_env_observation_shape():
-    env = AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task="door")
+    env = AdroitHandEnv(obs_keys=OBS_KEYS, task="door")
     obs, info = env.reset(seed=42)
     assert isinstance(obs, TensorDict)
     assert obs.batch_size == torch.Size([])
@@ -86,7 +86,7 @@ def test_adroit_hand_state_dimensions_match_farama_spec(
     obj_dim: int,
     action_dim: int,
 ):
-    env = AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task=task)
+    env = AdroitHandEnv(obs_keys=OBS_KEYS, task=task)
     try:
         assert env._gym_env.observation_space.shape == (raw_dim,)
         assert env.action_spec == action_spec_from_gym(env._gym_env.action_space)
@@ -109,7 +109,7 @@ def test_adroit_hand_state_dimensions_match_farama_spec(
 
 def test_adroit_hand_env_invalid_task():
     with pytest.raises(ValueError, match="Unknown task"):
-        AdroitHandEnv(obs_keys=AdroitHandEnv.available_obs_keys, task="non_existent_task")
+        AdroitHandEnv(obs_keys=OBS_KEYS, task="non_existent_task")
 
 
 def test_adroit_hand_available_tasks():
@@ -159,7 +159,7 @@ def test_adroit_hand_collector_integration(adroit_env):
 
 def test_adroit_hand_collector_partial_adapts_to_task_dim():
     with AdroitHandEnv(
-        obs_keys=AdroitHandEnv.available_obs_keys,
+        obs_keys=OBS_KEYS,
         task="hammer",
         obs_transforms={"render": ResizeUint8((64, 64))},
     ) as hammer_env:
