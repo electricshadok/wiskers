@@ -1,7 +1,6 @@
 import argparse
 import os
 import pathlib
-import shutil
 from contextlib import nullcontext
 from typing import Any
 
@@ -9,6 +8,7 @@ import torch
 from hydra.utils import instantiate
 from lightning.fabric import Fabric, seed_everything
 from lightning.fabric.loggers import TensorBoardLogger
+from lightning.fabric.utilities.rank_zero import rank_zero_only
 from omegaconf import OmegaConf
 from safetensors.torch import save_model
 from torch.profiler import ProfilerActivity
@@ -74,22 +74,28 @@ class TrainCLI:
         fabric.launch()
         return fabric
 
+    @rank_zero_only
+    def _prepare_run_directory(self, log_dir: pathlib.Path) -> None:
+        checkpoint_dir = log_dir / "checkpoints"
+        conflict = f"Run artifacts already exist in {log_dir}. Choose a new tensor_board_logger.version."
+        if checkpoint_dir.exists() and any(checkpoint_dir.iterdir()):
+            raise FileExistsError(conflict)
+
+        log_dir.mkdir(parents=True, exist_ok=True)
+        # Claim the version even when two runs start at the same time.
+        try:
+            with (log_dir / "config.yaml").open("x", encoding="utf-8") as snapshot:
+                OmegaConf.save(self.config, snapshot)
+        except FileExistsError as exc:
+            raise FileExistsError(conflict) from exc
+        checkpoint_dir.mkdir(exist_ok=True)
+
     def _setup_logging_and_checkpointing(self) -> None:
         """Set up TensorBoard logger, config snapshot, checkpointer, and early stopper."""
-        if self.logger is not None:
-            return
-
-        self.logger = TensorBoardLogger(**self.config.tensor_board_logger)
-        os.makedirs(self.logger.log_dir, exist_ok=True)
-
-        # Save fully resolved configuration for experiment reproducibility
-        config_save_path = os.path.join(self.logger.log_dir, "config.yaml")
-        OmegaConf.save(self.config, config_save_path)
-
-        checkpoint_dir = os.path.join(self.logger.log_dir, "checkpoints")
-        if os.path.exists(checkpoint_dir):
-            shutil.rmtree(checkpoint_dir)
-        os.makedirs(checkpoint_dir)
+        logger = TensorBoardLogger(**self.config.tensor_board_logger)
+        self._prepare_run_directory(pathlib.Path(logger.log_dir))
+        self.logger = logger
+        checkpoint_dir = os.path.join(logger.log_dir, "checkpoints")
 
         training_cfg = self.config.training
         monitor = str(training_cfg.get("checkpoint_monitor", "val_loss"))
@@ -146,11 +152,6 @@ class TrainCLI:
                 self._close_collector()
             return fabric
 
-        self._setup_logging_and_checkpointing()
-        assert self.logger is not None
-        assert self.checkpointer is not None
-
-        fabric = self._build_fabric(loggers=[self.logger])
         training_cfg = self.config.training
 
         max_epochs = 1 if quick_run else int(training_cfg.max_epochs)
@@ -168,6 +169,9 @@ class TrainCLI:
             return False
 
         try:
+            self._setup_logging_and_checkpointing()
+            assert self.logger is not None
+            fabric = self._build_fabric(loggers=[self.logger])
             with _build_profiler(profile_enabled, fabric, self.logger.log_dir) as prof:
                 on_step_end = (lambda _step: prof.step()) if prof is not None else None
                 self.model.fit(
