@@ -4,7 +4,7 @@ Shared base wrapper for MuJoCo Gymnasium environments.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Self
 
 import gymnasium as gym
 import mujoco
@@ -12,6 +12,29 @@ import numpy as np
 import torch
 
 from wiskers.envs.gym_env import GymEnv, ObsTransform
+
+
+@dataclass(frozen=True)
+class _NominalPhysics:
+    """Snapshot of an environment's untouched nominal MuJoCo XML physics values."""
+
+    gravity: np.ndarray
+    timestep: float
+    geom_friction: np.ndarray
+    body_mass: np.ndarray
+    body_inertia: np.ndarray
+    dof_damping: np.ndarray
+
+    @classmethod
+    def from_model(cls, model: Any) -> Self:
+        return cls(
+            gravity=model.opt.gravity.copy(),
+            timestep=float(model.opt.timestep),
+            geom_friction=model.geom_friction.copy(),
+            body_mass=model.body_mass.copy(),
+            body_inertia=model.body_inertia.copy(),
+            dof_damping=model.dof_damping.copy(),
+        )
 
 
 @dataclass(frozen=True)
@@ -39,10 +62,8 @@ class MujocoPhysics:
     damping_scale: float | None = None
 
     def __post_init__(self) -> None:
-        if self.gravity is not None:
-            if len(self.gravity) != 3:
-                raise ValueError(f"gravity must have length 3, got {len(self.gravity)}.")
-            object.__setattr__(self, "gravity", tuple(float(v) for v in self.gravity))
+        if self.gravity is not None and len(self.gravity) != 3:
+            raise ValueError(f"gravity must have length 3, got {len(self.gravity)}.")
         if self.timestep is not None and self.timestep <= 0:
             raise ValueError(f"timestep must be positive, got {self.timestep}.")
         if self.friction_scale is not None and self.friction_scale < 0:
@@ -51,6 +72,19 @@ class MujocoPhysics:
             raise ValueError(f"mass_scale must be positive, got {self.mass_scale}.")
         if self.damping_scale is not None and self.damping_scale < 0:
             raise ValueError(f"damping_scale must be non-negative, got {self.damping_scale}.")
+
+    def apply(self, model: Any, data: Any, nominal: _NominalPhysics) -> None:
+        """Apply these overrides onto ``model``/``data`` relative to ``nominal`` XML values."""
+        model.opt.gravity[:] = self.gravity if self.gravity is not None else nominal.gravity
+        model.opt.timestep = self.timestep if self.timestep is not None else nominal.timestep
+        model.geom_friction[:] = nominal.geom_friction * (
+            self.friction_scale if self.friction_scale is not None else 1.0
+        )
+        mass_scale = self.mass_scale if self.mass_scale is not None else 1.0
+        model.body_mass[:] = nominal.body_mass * mass_scale
+        model.body_inertia[:] = nominal.body_inertia * mass_scale
+        model.dof_damping[:] = nominal.dof_damping * (self.damping_scale if self.damping_scale is not None else 1.0)
+        mujoco.mj_setConst(model, data)
 
 
 class MujocoEnv(GymEnv):
@@ -79,14 +113,7 @@ class MujocoEnv(GymEnv):
     ) -> None:
         super().__init__(env, obs_keys=obs_keys, obs_transforms=obs_transforms)
 
-        mj_model = self.model
-        self._nominal_gravity: np.ndarray = mj_model.opt.gravity.copy()
-        self._nominal_timestep: float = float(mj_model.opt.timestep)
-        self._nominal_geom_friction: np.ndarray = mj_model.geom_friction.copy()
-        self._nominal_body_mass: np.ndarray = mj_model.body_mass.copy()
-        self._nominal_body_inertia: np.ndarray = mj_model.body_inertia.copy()
-        self._nominal_dof_damping: np.ndarray = mj_model.dof_damping.copy()
-
+        self._nominal_physics: _NominalPhysics = _NominalPhysics.from_model(self.model)
         self._physics: MujocoPhysics = MujocoPhysics()
         if physics is not None:
             self.apply_physics(physics)
@@ -125,19 +152,7 @@ class MujocoEnv(GymEnv):
 
     def apply_physics(self, physics: MujocoPhysics) -> None:
         """Apply ``physics`` overrides relative to the snapshotted nominal XML values."""
-        mj_model = self.model
-        mj_model.opt.gravity[:] = physics.gravity if physics.gravity is not None else self._nominal_gravity
-        mj_model.opt.timestep = physics.timestep if physics.timestep is not None else self._nominal_timestep
-        mj_model.geom_friction[:] = self._nominal_geom_friction * (
-            physics.friction_scale if physics.friction_scale is not None else 1.0
-        )
-        mass_scale = physics.mass_scale if physics.mass_scale is not None else 1.0
-        mj_model.body_mass[:] = self._nominal_body_mass * mass_scale
-        mj_model.body_inertia[:] = self._nominal_body_inertia * mass_scale
-        mj_model.dof_damping[:] = self._nominal_dof_damping * (
-            physics.damping_scale if physics.damping_scale is not None else 1.0
-        )
-        mujoco.mj_setConst(mj_model, self.data)
+        physics.apply(self.model, self.data, self._nominal_physics)
         self._physics = physics
 
     def _render_frame(self) -> torch.Tensor:

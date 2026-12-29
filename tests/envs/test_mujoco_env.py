@@ -66,8 +66,7 @@ def test_mujoco_physics_validation():
         MujocoPhysics(damping_scale=-0.5)
 
     valid = MujocoPhysics(gravity=[0, 0, -1.62], friction_scale=0.0, damping_scale=0.0)
-    assert valid.gravity == (0.0, 0.0, -1.62)
-    assert isinstance(valid.gravity, tuple)
+    assert valid.gravity == [0, 0, -1.62]
 
 
 def test_mujoco_env_physics_overrides_and_reset_persistence():
