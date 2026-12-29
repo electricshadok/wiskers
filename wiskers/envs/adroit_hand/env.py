@@ -96,10 +96,13 @@ class AdroitHandEnv(MujocoEnv):
     def action_spec(self) -> BoundedActionSpec:
         return BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=ACTION_DIM[self.task])
 
-    def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))
         n = self._hand_dim
-        return {
+        data = {
             "state:hand": state[:n],
             "state:obj": state[n:],
         }
+        if self.render_enabled:
+            data["render"] = self._render_frame()
+        return data

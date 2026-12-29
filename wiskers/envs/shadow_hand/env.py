@@ -94,14 +94,13 @@ class ShadowHandEnv(MujocoEnv):
         self.show_target = show_target
 
         resolved_keys = self._resolve_obs_keys(obs_keys)
-        want_render = "render" in resolved_keys
         env = gym.make(
             AVAILABLE_TASKS[task_key],
-            render_mode="rgb_array" if want_render else None,
+            render_mode="rgb_array" if "render" in resolved_keys else None,
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
-        if want_render and not show_target:
+        if self.render_enabled and not show_target:
             self._hide_target_visuals()
 
     @property
@@ -125,7 +124,7 @@ class ShadowHandEnv(MujocoEnv):
             if "target" in model.site(i).name:
                 model.site_rgba[i, 3] = 0.0
 
-    def _state_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
+    def _process_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
         obs_vec = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))
         achieved = torch.from_numpy(np.ascontiguousarray(raw_obs["achieved_goal"], dtype=np.float32))
         desired = torch.from_numpy(np.ascontiguousarray(raw_obs["desired_goal"], dtype=np.float32))
@@ -138,5 +137,7 @@ class ShadowHandEnv(MujocoEnv):
         }
         if self.task != "reach":
             data["state:obj_qvel"] = obs_vec[48:54]
+        if self.render_enabled:
+            data["render"] = self._render_frame()
 
         return data

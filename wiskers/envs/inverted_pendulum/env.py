@@ -68,9 +68,12 @@ class InvertedPendulumEnv(MujocoEnv):
     def action_spec(self) -> BoundedActionSpec:
         return BoundedActionSpec.from_range(low=-3.0, high=3.0, dim=1)
 
-    def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))
-        return {
+        data = {
             "state:qpos": state[0:2],
             "state:qvel": state[2:4],
         }
+        if self.render_enabled:
+            data["render"] = self._render_frame()
+        return data

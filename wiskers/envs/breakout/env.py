@@ -57,7 +57,7 @@ class BreakoutEnv(GymEnv):
 
     def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         data: dict[str, torch.Tensor] = {}
-        if "render" in self.obs_keys:
+        if self.render_enabled:
             data["render"] = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.uint8))
         if "ram" in self.obs_keys:
             ram = self._gym_env.unwrapped.ale.getRAM()

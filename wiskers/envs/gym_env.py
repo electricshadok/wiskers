@@ -71,6 +71,11 @@ class GymEnv(ABC):
         """
         ...
 
+    @property
+    def render_enabled(self) -> bool:
+        """Whether RGB camera rendering (``"render"``) is included in ``obs_keys``."""
+        return "render" in self.obs_keys
+
     def reset(
         self,
         seed: int,

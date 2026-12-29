@@ -2,7 +2,6 @@
 Shared base wrapper for MuJoCo Gymnasium environments.
 """
 
-from abc import abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -140,17 +139,6 @@ class MujocoEnv(GymEnv):
         )
         mujoco.mj_setConst(mj_model, self.data)
         self._physics = physics
-
-    @abstractmethod
-    def _state_obs(self, raw_obs: Any) -> dict[str, torch.Tensor]:
-        """Extract non-visual state tensors from ``raw_obs``."""
-        ...
-
-    def _process_obs(self, raw_obs: Any) -> dict[str, torch.Tensor]:
-        data = self._state_obs(raw_obs)
-        if "render" in self.obs_keys:
-            data["render"] = self._render_frame()
-        return data
 
     def _render_frame(self) -> torch.Tensor:
         """Render an RGB frame from the underlying MuJoCo env as a ``uint8`` tensor."""
