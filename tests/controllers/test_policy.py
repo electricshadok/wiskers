@@ -43,7 +43,13 @@ def test_policy_interface():
     pol = _ConcretePolicy(spec)
     assert pol.action_spec == spec
     assert pol.action_spec.action_dim == 2
+    assert not pol.training
+    pol.train()
     pol.reset()
+    assert pol.training
+    pol.eval()
+    pol.reset()
+    assert not pol.training
     act = pol(TensorDict({"render": torch.zeros(3, 64, 64)}, batch_size=[]))
     assert act.shape == (2,)
 
