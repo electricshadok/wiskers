@@ -3,6 +3,7 @@ import pathlib
 import tempfile
 from unittest.mock import patch
 
+import pytest
 import torch
 from hydra.utils import instantiate
 from lightning.fabric import Fabric
@@ -115,6 +116,50 @@ def test_train_pipeline_cli_creates_folders_and_runs_pipeline():
             loaded = load_config(saved_config_path)
             assert "data_module" in loaded
             assert "algorithm" in loaded
+
+
+@pytest.mark.parametrize(
+    "artifacts", [("config.yaml",), ("checkpoints/best.ckpt",), ("config.yaml", "checkpoints/best.safetensors")]
+)
+def test_train_cli_preserves_previous_run(tmp_path, artifacts):
+    run_dir = tmp_path / "wm" / "baseline"
+    for artifact in artifacts:
+        path = run_dir / artifact
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"previous run")
+
+    cli = TrainCLI("training/wm_car_racing")
+    cli.config.tensor_board_logger.root_dir = str(tmp_path)
+    cli.config.tensor_board_logger.version = "baseline"
+    with (
+        patch.object(cli.model, "fit") as fit,
+        patch.object(cli.model, "evaluate"),
+        patch.object(cli.datamodule.collector, "close", wraps=cli.datamodule.collector.close) as close,
+        pytest.raises(FileExistsError, match="tensor_board_logger.version"),
+    ):
+        cli.run(quick_run=True)
+
+    fit.assert_not_called()
+    close.assert_called_once()
+    assert cli.logger is None
+    assert cli.checkpointer is None
+    for artifact in artifacts:
+        assert (run_dir / artifact).read_bytes() == b"previous run"
+
+
+def test_train_cli_accepts_empty_checkpoint_directory(tmp_path):
+    checkpoint_dir = tmp_path / "wm" / "version_0" / "checkpoints"
+    checkpoint_dir.mkdir(parents=True)
+    cli = TrainCLI("training/wm_car_racing")
+    try:
+        cli.config.tensor_board_logger.root_dir = str(tmp_path)
+        cli.config.tensor_board_logger.version = 0
+        cli._setup_logging_and_checkpointing()
+        assert (checkpoint_dir.parent / "config.yaml").is_file()
+        assert cli.checkpointer is not None
+        assert pathlib.Path(cli.checkpointer.dirpath) == checkpoint_dir
+    finally:
+        cli._close_collector()
 
 
 def test_load_config_with_custom_config_path():
