@@ -14,6 +14,9 @@ from wiskers.envs.gym_env import ObsTransform
 from wiskers.envs.mujoco_env import MujocoEnv, MujocoPhysics
 
 
+OBS_KEYS: tuple[str, ...] = ("render", "state:qpos", "state:qvel")
+
+
 class InvertedPendulumEnv(MujocoEnv):
     """
     InvertedPendulum-v5 environment emitting multi-modal TensorDict observations.
@@ -38,8 +41,6 @@ class InvertedPendulumEnv(MujocoEnv):
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    available_obs_keys: tuple[str, ...] = ("render", "state:qpos", "state:qvel")
-
     def __init__(
         self,
         obs_keys: Sequence[str],
@@ -59,13 +60,20 @@ class InvertedPendulumEnv(MujocoEnv):
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return OBS_KEYS
+
     @cached_property
     def action_spec(self) -> BoundedActionSpec:
         return BoundedActionSpec.from_range(low=-3.0, high=3.0, dim=1)
 
-    def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))
-        return {
+        data = {
             "state:qpos": state[0:2],
             "state:qvel": state[2:4],
         }
+        if self.render_enabled:
+            data["render"] = self._render_frame()
+        return data

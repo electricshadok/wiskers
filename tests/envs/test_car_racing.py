@@ -10,7 +10,7 @@ from wiskers.data.sampler import UniformChunkSampler
 from wiskers.data.storage import ListStorage
 from wiskers.data.transforms import EpisodeToTensor
 from wiskers.envs.action_spec import BoundedActionSpec
-from wiskers.envs.car_racing.env import CarRacingEnv
+from wiskers.envs.car_racing.env import OBS_KEYS, CarRacingEnv
 from wiskers.envs.car_racing.policies import (
     CarRacingHeuristicPolicy,
     CarRacingNeuralPolicy,
@@ -19,7 +19,7 @@ from wiskers.envs.gym_env import action_spec_from_gym
 
 
 def test_car_racing_env_observation_shape_and_state():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     try:
         assert env.action_spec == action_spec_from_gym(env._gym_env.action_space)
         obs, _ = env.reset(seed=42)
@@ -52,7 +52,7 @@ def test_car_racing_env_observation_shape_and_state():
 
 
 def test_car_racing_datamodule_init():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=100), sampler=UniformChunkSampler(num_steps=20))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -72,7 +72,7 @@ def test_car_racing_datamodule_init():
 
 
 def test_car_racing_datamodule_validation():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=50))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -107,7 +107,7 @@ def test_car_racing_datamodule_validation():
 
 
 def test_car_racing_datamodule_setup_and_dataloader():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -149,7 +149,7 @@ def test_car_racing_datamodule_custom_policy():
         def forward(self, obs: TensorDict, step: int = 0) -> torch.Tensor:
             return torch.tensor([0.0, 0.5, 0.0], dtype=torch.float32)
 
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     policy = StraightLinePolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=5))
     transform = EpisodeToTensor(render_shape=(3, 64, 64), render_range=(0.0, 1.0))
@@ -167,7 +167,7 @@ def test_car_racing_datamodule_custom_policy():
 
 
 def test_car_racing_heuristic_policy():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     policy = CarRacingHeuristicPolicy(env.action_spec)
     obs, _ = env.reset(seed=42)
     assert policy.action_spec.action_dim == 3
@@ -181,7 +181,7 @@ def test_car_racing_heuristic_policy():
 
 
 def test_car_racing_random_policy():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     policy = RandomPolicy(env.action_spec)
     obs, _ = env.reset(seed=42)
     action = policy(obs, step=0)
@@ -191,7 +191,7 @@ def test_car_racing_random_policy():
 
 
 def test_car_racing_datamodule_native_resolution():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     policy = CarRacingHeuristicPolicy(env.action_spec)
     replay_buffer = ReplayBuffer(storage=ListStorage(max_size=10), sampler=UniformChunkSampler(num_steps=4))
     transform = EpisodeToTensor(render_shape=(3, 96, 96), render_range=(0.0, 1.0))
@@ -240,7 +240,7 @@ def test_car_racing_neural_policy():
 
 
 def test_car_racing_policies_share_action_contract():
-    env = CarRacingEnv(obs_keys=CarRacingEnv.available_obs_keys)
+    env = CarRacingEnv(obs_keys=OBS_KEYS)
     ref_action = env.action_spec.sample()
     obs = TensorDict({"render": torch.rand(3, 64, 64)}, batch_size=[])
 

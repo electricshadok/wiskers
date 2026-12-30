@@ -106,7 +106,9 @@ def test_planner_conforms_to_controller_and_tracks_state():
 
 def test_planner_works_with_collector():
     class _WrapEnv(GymEnv):
-        available_obs_keys = ("render",)
+        @property
+        def available_obs_keys(self) -> tuple[str, ...]:
+            return ("render",)
 
         @cached_property
         def action_spec(self) -> ActionSpec:

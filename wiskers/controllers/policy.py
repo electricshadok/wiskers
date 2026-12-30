@@ -28,8 +28,12 @@ class Policy(nn.Module):
         return self._action_spec
 
     def reset(self) -> None:
-        """Reset any internal recurrent or episodic state at the start of an episode."""
-        self.eval()
+        """
+        Reset any internal recurrent or episodic state at the start of an episode.
+
+        Intentionally leaves train/eval mode unchanged so callers control stochastic
+        (``.train()``) vs deterministic (``.eval()``) rollout behaviour.
+        """
 
     def forward(
         self,

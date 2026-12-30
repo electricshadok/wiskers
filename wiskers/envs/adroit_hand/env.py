@@ -36,6 +36,8 @@ ACTION_DIM: dict[str, int] = {
     "relocate": 30,
 }
 
+OBS_KEYS: tuple[str, ...] = ("render", "state:hand", "state:obj")
+
 
 class AdroitHandEnv(MujocoEnv):
     """
@@ -63,8 +65,6 @@ class AdroitHandEnv(MujocoEnv):
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    available_obs_keys: tuple[str, ...] = ("render", "state:hand", "state:obj")
-
     def __init__(
         self,
         obs_keys: Sequence[str],
@@ -88,14 +88,21 @@ class AdroitHandEnv(MujocoEnv):
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return OBS_KEYS
+
     @cached_property
     def action_spec(self) -> BoundedActionSpec:
         return BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=ACTION_DIM[self.task])
 
-    def _state_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
+    def _process_obs(self, raw_obs: np.ndarray) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs, dtype=np.float32))
         n = self._hand_dim
-        return {
+        data = {
             "state:hand": state[:n],
             "state:obj": state[n:],
         }
+        if self.render_enabled:
+            data["render"] = self._render_frame()
+        return data

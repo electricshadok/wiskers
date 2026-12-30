@@ -27,6 +27,14 @@ AVAILABLE_TASKS: tuple[str, ...] = (
     "kettle",
 )
 
+OBS_KEYS: tuple[str, ...] = (
+    "render",
+    "state:robot_qpos",
+    "state:robot_qvel",
+    "state:obj_qpos",
+    "state:obj_qvel",
+)
+
 
 class FrankaKitchenEnv(MujocoEnv):
     """
@@ -61,14 +69,6 @@ class FrankaKitchenEnv(MujocoEnv):
             callable (or ``None`` to keep unchanged). Defaults to ``None``.
     """
 
-    available_obs_keys: tuple[str, ...] = (
-        "render",
-        "state:robot_qpos",
-        "state:robot_qvel",
-        "state:obj_qpos",
-        "state:obj_qvel",
-    )
-
     def __init__(
         self,
         obs_keys: Sequence[str],
@@ -92,15 +92,22 @@ class FrankaKitchenEnv(MujocoEnv):
         )
         super().__init__(env, obs_keys=resolved_keys, physics=physics, obs_transforms=obs_transforms)
 
+    @property
+    def available_obs_keys(self) -> tuple[str, ...]:
+        return OBS_KEYS
+
     @cached_property
     def action_spec(self) -> BoundedActionSpec:
         return BoundedActionSpec.from_range(low=-1.0, high=1.0, dim=9)
 
-    def _state_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
+    def _process_obs(self, raw_obs: dict[str, Any]) -> dict[str, torch.Tensor]:
         state = torch.from_numpy(np.ascontiguousarray(raw_obs["observation"], dtype=np.float32))
-        return {
+        data = {
             "state:robot_qpos": state[0:9],
             "state:robot_qvel": state[9:18],
             "state:obj_qpos": state[18:39],
             "state:obj_qvel": state[39:59],
         }
+        if self.render_enabled:
+            data["render"] = self._render_frame()
+        return data
